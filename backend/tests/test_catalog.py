@@ -1,3 +1,20 @@
+def test_categories_returns_seeded_categories(client, monkeypatch):
+    import app.seed as seed_module
+
+    monkeypatch.setattr(seed_module, "SessionLocal", client.app.state.test_session_factory)
+    seed_module.seed()
+
+    response = client.get("/api/v1/categories")
+
+    assert response.status_code == 200
+    assert [category["name"] for category in response.json()] == [
+        "Chicken",
+        "Mutton",
+        "Fish & Seafood",
+        "Eggs",
+    ]
+
+
 def test_catalog_returns_active_products_with_category(client):
     response = client.get("/api/v1/products")
 

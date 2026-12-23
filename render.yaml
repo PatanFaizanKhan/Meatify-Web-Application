@@ -5,7 +5,7 @@ services:
     rootDir: backend
     plan: free
     buildCommand: pip install .
-    startCommand: python -m alembic upgrade head && python -m app.seed && uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    startCommand: python -m app.deploy
     healthCheckPath: /health
     envVars:
       - key: PYTHON_VERSION
