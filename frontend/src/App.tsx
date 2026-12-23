@@ -31,6 +31,7 @@ import {
 } from "lucide-react";
 import { checkServiceability, fetchCategories, fetchProductDetail, fetchProducts, fetchSubcategories, searchServiceAreas } from "./api";
 import { cartCount, cartSubtotalPaise, readCart, saveCart, type CartLine } from "./cart";
+import { categoryImageAltFor, categoryImageFor, categoryImageUrlFor } from "./categoryImages";
 import { readStoredUser, SESSION_CHANGE_EVENT } from "./session";
 import type { Product, Subcategory, User } from "./types";
 
@@ -418,12 +419,18 @@ function App() {
                 >
                   <img
                     className="category-card-image"
-                    src={item.image_url || placeholderFor(item.slug)}
-                    alt={item.image_alt || `${item.name} category image`}
+                    src={categoryImageUrlFor(item.slug, item.image_url)}
+                    alt={categoryImageAltFor(item.slug, item.image_alt, item.image_url)}
                     loading="lazy"
-                    onError={(event) => { event.currentTarget.src = placeholderFor(item.slug); }}
+                    onError={(event) => {
+                      const fallback = categoryImageFor(item.slug);
+                      if (event.currentTarget.getAttribute("src") !== fallback) {
+                        event.currentTarget.src = fallback;
+                      }
+                    }}
                   />
-                  {(item.image_alt.toLowerCase().includes("needs approval") || item.image_url.includes("/placeholders/")) && (
+                  {categoryImageFor(item.slug) === "/product-placeholder.svg" &&
+                    (item.image_alt.toLowerCase().includes("needs approval") || item.image_url.includes("/placeholders/")) && (
                     <small className="image-approval-note">Approved photo needed</small>
                   )}
                   <span className="spotlight-icon"><Icon size={19} /></span>
@@ -469,7 +476,17 @@ function App() {
           {category && subcategoriesQuery.data && subcategoriesQuery.data.length > 0 && (
             <div className="subcategory-card-grid" aria-label="Shop by subcategory">
               <button type="button" className={`subcategory-card ${subcategory === "" ? "active" : ""}`} onClick={() => setSubcategory("")}>
-                <img src={categoriesQuery.data?.find((item) => item.slug === category)?.image_url || placeholderFor(category)} alt="" loading="lazy" />
+                <img
+                  src={categoryImageUrlFor(category, categoriesQuery.data?.find((item) => item.slug === category)?.image_url ?? "")}
+                  alt=""
+                  loading="lazy"
+                  onError={(event) => {
+                    const fallback = categoryImageFor(category);
+                    if (event.currentTarget.getAttribute("src") !== fallback) {
+                      event.currentTarget.src = fallback;
+                    }
+                  }}
+                />
                 <strong>All {categoriesQuery.data?.find((item) => item.slug === category)?.name ?? "products"}</strong>
               </button>
               {subcategoriesQuery.data.map((item) => (
@@ -478,7 +495,12 @@ function App() {
                     src={item.image_url || placeholderFor(category)}
                     alt={item.image_alt || `${item.name} image placeholder`}
                     loading="lazy"
-                    onError={(event) => { event.currentTarget.src = placeholderFor(category); }}
+                    onError={(event) => {
+                      const fallback = categoryImageFor(category);
+                      if (event.currentTarget.getAttribute("src") !== fallback) {
+                        event.currentTarget.src = fallback;
+                      }
+                    }}
                   />
                   <strong>{item.name}</strong>
                   {item.image_alt.toLowerCase().includes("needs approval") && <small>Image needs admin setup</small>}

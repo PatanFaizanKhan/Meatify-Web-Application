@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { BrowserRouter } from "react-router-dom";
 import App from "./App";
-import { checkServiceability, fetchProducts, searchServiceAreas } from "./api";
+import { checkServiceability, fetchCategories, fetchProducts, searchServiceAreas } from "./api";
 import { clearSession, saveSession } from "./session";
 import type { Category, Product, Serviceability } from "./types";
 
@@ -107,6 +107,27 @@ describe("customer storefront", () => {
     renderApp();
     const image = await screen.findByRole("img", { name: "Chicken Curry Cut" });
     expect(image).toHaveAttribute("src", "/product-images/chicken-pieces.jpg");
+  });
+
+  it("uses a real category photo when the API category image is a placeholder", async () => {
+    renderApp();
+
+    const image = await screen.findByRole("img", { name: "Raw chicken breast" });
+    expect(image).toHaveAttribute("src", "/product-images/chicken-breast.jpg");
+  });
+
+  it("falls back to the local category photo when a configured image fails to load", async () => {
+    vi.mocked(fetchCategories).mockResolvedValueOnce([{
+      ...chicken,
+      image_url: "https://invalid.example/chicken.jpg",
+      image_alt: "Chicken category photo",
+    }]);
+
+    renderApp();
+    const image = await screen.findByRole("img", { name: "Chicken category photo" });
+    expect(image).toHaveAttribute("src", "https://invalid.example/chicken.jpg");
+    fireEvent.error(image);
+    expect(image).toHaveAttribute("src", "/product-images/chicken-breast.jpg");
   });
 
   it("does not substitute a different cut photo when the SKU image is missing", async () => {

@@ -25,6 +25,7 @@ import {
   uploadAdminProductImage,
 } from "./api";
 import PortalLogin from "./PortalLogin";
+import { categoryImageAltFor, categoryImageFor, categoryImageUrlFor } from "./categoryImages";
 import { clearSession, readStoredUser } from "./session";
 import type { AdminPincode, Category, Product, ProductWrite, Subcategory, User } from "./types";
 import type { CategoryWrite, SubcategoryWrite } from "./api";
@@ -370,8 +371,18 @@ export default function AdminDashboard() {
             <div className="visual-category-grid">
               {categories.data?.map((item: Category) => (
                 <article className="visual-category-card" key={item.id}>
-                  <img src={item.image_url || `/placeholders/${item.slug}.svg`} alt={item.image_alt || item.name} loading="lazy" onError={(event) => { event.currentTarget.src = "/product-placeholder.svg"; }} />
-                  <div><strong>{item.name}</strong><small>{item.image_alt.toLowerCase().includes("needs approval") || item.image_url.includes("/placeholders/") ? "Placeholder — approved photo needed" : item.is_active ? "Image configured" : "Inactive"}</small></div>
+                  <img
+                    src={categoryImageUrlFor(item.slug, item.image_url)}
+                    alt={categoryImageAltFor(item.slug, item.image_alt, item.image_url)}
+                    loading="lazy"
+                    onError={(event) => {
+                      const fallback = categoryImageFor(item.slug);
+                      if (event.currentTarget.getAttribute("src") !== fallback) {
+                        event.currentTarget.src = fallback;
+                      }
+                    }}
+                  />
+                  <div><strong>{item.name}</strong><small>{categoryImageUrlFor(item.slug, item.image_url) !== item.image_url ? "Local category photo shown" : item.is_active ? "Image configured" : "Inactive"}</small></div>
                   {isAdmin && <button className="outline-button" onClick={() => {
                     setCategoryDraft({
                       name: item.name,

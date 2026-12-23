@@ -61,7 +61,13 @@ pomfret-curry-cut.jpg
   https://www.pexels.com/photo/31303002/
   Raw silver pomfret slices on a platter; illustrative rather than an exact curry-cut arrangement.
 
+goat-curry.jpg
+  https://www.flickr.com/photos/10559879@N00/2110182644
+  "Goat Curry, rice and naan - Jaipur Curry Bar AUD9.50" by avlxyz, licensed under CC BY-SA 2.0:
+  https://creativecommons.org/licenses/by-sa/2.0/
+  Used as a representative goat-mutton category photo.
+
 Important accuracy notes
-  Lamb imagery was excluded because the project sells goat mutton and the photo source did not verify goat meat. The mutton category and cut subcategories use a placeholder until verified goat photos are available.
-  Special Chicken Cuts and the mixed Fish subcategory use placeholders because their products need different photos.
+  The mutton category uses a verified goat-curry photo; it is representative food photography, not a raw-cut or exact-cut image.
+  Special Chicken Cuts uses a placeholder because its products need different photos.
   Chicken Lollipop and the goat-specific Mutton Curry Cut/Boneless Mutton Cubes do not have verified matching raw photos, so those product cards use category placeholders instead of unrelated images.

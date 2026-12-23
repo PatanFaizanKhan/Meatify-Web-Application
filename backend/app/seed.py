@@ -19,7 +19,10 @@ CATEGORY_PLACEHOLDERS = {
 }
 CATEGORY_IMAGE_DEFAULTS = {
     "chicken": ("/product-images/chicken-breast.jpg", "Raw chicken breast"),
-    "mutton": ("/placeholders/mutton.svg", "Verified goat-meat category photo pending"),
+    "mutton": (
+        "/product-images/goat-curry.jpg",
+        "Goat curry; representative mutton category photo",
+    ),
     "seafood": ("/product-images/pomfret.png", "Fresh pomfret fish"),
     "eggs": ("/product-images/white-eggs.jpg", "White eggs in a carton"),
 }
@@ -37,20 +40,20 @@ SUBCATEGORY_IMAGE_DEFAULTS = {
         "Exact photo for all special chicken cuts pending",
     ),
     ("mutton", "Boneless Mutton"): (
-        "/placeholders/mutton.svg",
-        "Goat-specific boneless cut photo pending",
+        "/product-images/goat-curry.jpg",
+        "Goat curry; representative goat-meat category photo",
     ),
     ("mutton", "Mutton Curry Cuts"): (
-        "/placeholders/mutton.svg",
-        "Goat-specific curry-cut photo pending",
+        "/product-images/goat-curry.jpg",
+        "Goat curry; representative goat-meat category photo",
     ),
     ("mutton", "Special Mutton Cuts"): (
-        "/placeholders/mutton.svg",
-        "Goat-specific cut photo pending",
+        "/product-images/goat-curry.jpg",
+        "Goat curry; representative goat-meat category photo",
     ),
     ("seafood", "Fish"): (
-        "/placeholders/seafood.svg",
-        "Species-specific fish photos are shown on individual product cards",
+        "/product-images/pomfret.png",
+        "Fresh pomfret fish",
     ),
     ("seafood", "Prawns"): (
         "/product-images/prawns.jpg",
