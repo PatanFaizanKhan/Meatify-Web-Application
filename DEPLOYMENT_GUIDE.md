@@ -14,7 +14,7 @@ No credentials belong in the repository. `DATABASE_URL` is sourced from the Rend
 ## Important deployment limits
 
 - The Blueprint uses Render free plans. Free services can sleep, and free database plans have availability/retention limits; review Render's current plan terms and upgrade for production orders and backups.
-- Product images committed under `frontend/public/` are served by the static site. API-uploaded images use `/tmp/meatify-media`, which is ephemeral on Render; configure a persistent disk or object storage before relying on admin uploads.
+- Product images committed under `frontend/public/` are served by the static site and bundled in the backend package for `/product-images/...` API URLs. Keep the two image directories in sync. API-uploaded images use `/tmp/meatify-media`, which is ephemeral on Render; configure a persistent disk or object storage before relying on admin uploads.
 - The seed command is idempotent and runs after migrations at API startup. Review initial catalog prices, stock, and service areas before accepting real orders.
 - Complete PostgreSQL smoke tests, backup/restore verification, production monitoring, and payment-provider configuration before launch.
 

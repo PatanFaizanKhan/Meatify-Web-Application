@@ -3,6 +3,9 @@ from functools import lru_cache
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
+PRODUCTION_STOREFRONT_ORIGIN = "https://meatify-web-application-1.onrender.com"
+
+
 class Settings(BaseSettings):
     database_url: str = "sqlite:///./meatify.db"
     cors_origins: str = "http://localhost:5173"
@@ -18,7 +21,14 @@ class Settings(BaseSettings):
 
     @property
     def allowed_origins(self) -> list[str]:
-        return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
+        origins = [
+            origin.strip()
+            for origin in self.cors_origins.split(",")
+            if origin.strip()
+        ]
+        if PRODUCTION_STOREFRONT_ORIGIN not in origins:
+            origins.append(PRODUCTION_STOREFRONT_ORIGIN)
+        return origins
 
 
 @lru_cache

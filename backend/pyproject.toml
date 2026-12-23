@@ -26,5 +26,8 @@ dev = ["pytest>=8.0,<9.0", "httpx>=0.27,<1.0"]
 [tool.setuptools.packages.find]
 include = ["app*"]
 
+[tool.setuptools.package-data]
+app = ["static/product-images/*.jpg", "static/product-images/*.png"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]

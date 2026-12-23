@@ -40,3 +40,10 @@ app.include_router(delivery_router, prefix="/api/v1")
 media_path = Path(settings.media_dir).resolve()
 media_path.mkdir(parents=True, exist_ok=True)
 app.mount(settings.public_media_url, StaticFiles(directory=media_path), name="media")
+
+product_images_path = Path(__file__).resolve().parent / "static" / "product-images"
+app.mount(
+    "/product-images",
+    StaticFiles(directory=product_images_path),
+    name="product-images",
+)
