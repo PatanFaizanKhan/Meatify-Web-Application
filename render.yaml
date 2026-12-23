@@ -15,7 +15,7 @@ services:
           name: meatify-db
           property: connectionString
       - key: CORS_ORIGINS
-        value: https://meatify-web.onrender.com
+        value: https://meatify-web-application-1.onrender.com
       - key: JWT_SECRET
         generateValue: true
       - key: MEDIA_DIR
@@ -31,7 +31,7 @@ services:
     staticPublishPath: dist
     envVars:
       - key: VITE_API_BASE_URL
-        value: https://meatify-api.onrender.com
+        value: https://meatify-web-application.onrender.com
     routes:
       - type: rewrite
         source: /*
