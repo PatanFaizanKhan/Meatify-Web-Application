@@ -1,0 +1,716 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import {
+  adjustInventory,
+  assignDelivery,
+  deleteAdminPincode,
+  deleteAdminProductImage,
+  saveAdminCategory,
+  saveAdminSubcategory,
+  fetchAdminCategories,
+  fetchAdminSubcategories,
+  fetchAdminProductImages,
+  fetchAdminProducts,
+  fetchAdminCustomers,
+  fetchAdminDashboard,
+  fetchAdminInventory,
+  fetchAdminOrders,
+  fetchAdminPincodes,
+  saveAdminPincode,
+  saveAdminProduct,
+  saveAdminProductImage,
+  setAdminOrderStatus,
+  uploadAdminCategoryImage,
+  uploadAdminSubcategoryImage,
+  uploadAdminProductImage,
+} from "./api";
+import PortalLogin from "./PortalLogin";
+import { clearSession, readStoredUser } from "./session";
+import type { AdminPincode, Category, Product, ProductWrite, Subcategory, User } from "./types";
+import type { CategoryWrite, SubcategoryWrite } from "./api";
+
+type AdminTab = "overview" | "categories" | "products" | "orders" | "areas" | "inventory" | "customers";
+
+const money = (paise: number) =>
+  new Intl.NumberFormat("en-IN", {
+    style: "currency",
+    currency: "INR",
+    maximumFractionDigits: 0,
+  }).format(paise / 100);
+
+const emptyArea: AdminPincode = {
+  pincode: "",
+  area: "",
+  city: "Bengaluru",
+  state: "Karnataka",
+  is_serviceable: true,
+  delivery_fee_paise: 0,
+  minimum_order_paise: 0,
+  free_delivery_threshold_paise: null,
+  estimated_delivery_minutes: null,
+};
+
+const emptyProduct: ProductWrite = {
+  category_id: 0,
+  subcategory_id: null,
+  name: "",
+  slug: "",
+  description: "",
+  image_url: "",
+  subcategory: "",
+  variation_group: "",
+  price_paise: 0,
+  unit_label: "500 g",
+  is_active: false,
+  sort_order: 0,
+};
+
+const emptyCategory: CategoryWrite = {
+  name: "",
+  slug: "",
+  description: "",
+  image_url: "",
+  image_alt: "",
+  sort_order: 0,
+  is_active: true,
+};
+
+const emptySubcategory: SubcategoryWrite = {
+  category_id: 0,
+  name: "",
+  slug: "",
+  image_url: "",
+  image_alt: "",
+  sort_order: 0,
+  is_active: true,
+};
+
+function nextOrderStatuses(status: string, method: string, paymentStatus: string): string[] {
+  if (status === "confirmed") {
+    return [
+      ...(method !== "razorpay" || paymentStatus === "paid" ? ["preparing"] : []),
+      ...(method === "cod" && paymentStatus === "pending" ? ["cancelled"] : []),
+    ];
+  }
+  if (status === "preparing") return ["ready_for_pickup", ...(method === "cod" ? ["cancelled"] : [])];
+  if (status === "ready_for_pickup") return ["out_for_delivery", ...(method === "cod" ? ["cancelled"] : [])];
+  if (status === "out_for_delivery") return ["delivered"];
+  return [];
+}
+
+export default function AdminDashboard() {
+  const [user, setUser] = useState<User | null>(readStoredUser);
+  const [tab, setTab] = useState<AdminTab>("overview");
+  const [areaDraft, setAreaDraft] = useState<AdminPincode>(emptyArea);
+  const [categoryDraft, setCategoryDraft] = useState<CategoryWrite>(emptyCategory);
+  const [editingCategoryId, setEditingCategoryId] = useState<number | null>(null);
+  const [categoryImageFile, setCategoryImageFile] = useState<File | null>(null);
+  const [subcategoryDraft, setSubcategoryDraft] = useState<SubcategoryWrite>(emptySubcategory);
+  const [editingSubcategoryId, setEditingSubcategoryId] = useState<number | null>(null);
+  const [subcategoryImageFile, setSubcategoryImageFile] = useState<File | null>(null);
+  const [subcategoryCategoryId, setSubcategoryCategoryId] = useState<number>(0);
+  const [productDraft, setProductDraft] = useState<ProductWrite>(emptyProduct);
+  const [editingProductId, setEditingProductId] = useState<number | null>(null);
+  const [imageDraft, setImageDraft] = useState({
+    image_url: "",
+    alt_text: "",
+    sort_order: 0,
+    set_primary: true,
+  });
+  const [editingImageId, setEditingImageId] = useState<number | null>(null);
+  const [uploadFile, setUploadFile] = useState<File | null>(null);
+  const [deltas, setDeltas] = useState<Record<number, string>>({});
+  const [partnerIds, setPartnerIds] = useState<Record<number, string>>({});
+  const [actionMessage, setActionMessage] = useState("");
+  const queryClient = useQueryClient();
+  const authorized = user?.role === "admin" || user?.role === "staff";
+  const isAdmin = user?.role === "admin";
+
+  const dashboard = useQuery({ queryKey: ["admin-dashboard"], queryFn: fetchAdminDashboard, enabled: authorized });
+  const orders = useQuery({ queryKey: ["admin-orders"], queryFn: fetchAdminOrders, enabled: authorized });
+  const areas = useQuery({ queryKey: ["admin-pincodes"], queryFn: fetchAdminPincodes, enabled: authorized });
+  const inventory = useQuery({ queryKey: ["admin-inventory"], queryFn: fetchAdminInventory, enabled: authorized });
+  const customers = useQuery({ queryKey: ["admin-customers"], queryFn: fetchAdminCustomers, enabled: authorized });
+  const products = useQuery({ queryKey: ["admin-products"], queryFn: fetchAdminProducts, enabled: authorized });
+  const categories = useQuery({ queryKey: ["admin-categories"], queryFn: fetchAdminCategories, enabled: authorized });
+  const subcategories = useQuery({
+    queryKey: ["admin-subcategories"],
+    queryFn: () => fetchAdminSubcategories(),
+    enabled: authorized,
+  });
+  const productImages = useQuery({
+    queryKey: ["admin-product-images", editingProductId],
+    queryFn: () => fetchAdminProductImages(editingProductId as number),
+    enabled: authorized && editingProductId !== null,
+  });
+
+  const refreshAdminData = () => {
+    void queryClient.invalidateQueries({ queryKey: ["admin-dashboard"] });
+    void queryClient.invalidateQueries({ queryKey: ["admin-orders"] });
+    void queryClient.invalidateQueries({ queryKey: ["admin-pincodes"] });
+    void queryClient.invalidateQueries({ queryKey: ["admin-inventory"] });
+    void queryClient.invalidateQueries({ queryKey: ["admin-customers"] });
+    void queryClient.invalidateQueries({ queryKey: ["admin-products"] });
+    void queryClient.invalidateQueries({ queryKey: ["products"] });
+  };
+  const statusChange = useMutation({
+    mutationFn: ({ id, status }: { id: number; status: string }) => setAdminOrderStatus(id, status),
+    onSuccess: refreshAdminData,
+  });
+  const productChange = useMutation({
+    mutationFn: ({ payload, productId }: { payload: ProductWrite; productId?: number }) =>
+      saveAdminProduct(payload, productId),
+    onSuccess: () => {
+      setActionMessage(editingProductId === null ? "Product added." : "Product updated.");
+      setProductDraft({ ...emptyProduct, category_id: categories.data?.[0]?.id ?? 0 });
+      setEditingProductId(null);
+      refreshAdminData();
+    },
+  });
+  const categoryChange = useMutation({
+    mutationFn: () => saveAdminCategory(categoryDraft, editingCategoryId ?? undefined),
+    onSuccess: () => {
+      setActionMessage("Category saved.");
+      setCategoryDraft(emptyCategory);
+      setEditingCategoryId(null);
+      void queryClient.invalidateQueries({ queryKey: ["admin-categories"] });
+      void queryClient.invalidateQueries({ queryKey: ["categories"] });
+    },
+  });
+  const categoryImageUpload = useMutation({
+    mutationFn: () => uploadAdminCategoryImage(editingCategoryId as number, categoryImageFile as File, categoryDraft.image_alt),
+    onSuccess: () => {
+      setActionMessage("Category image uploaded.");
+      setCategoryImageFile(null);
+      void queryClient.invalidateQueries({ queryKey: ["admin-categories"] });
+      void queryClient.invalidateQueries({ queryKey: ["categories"] });
+    },
+  });
+  const subcategoryChange = useMutation({
+    mutationFn: () => saveAdminSubcategory(subcategoryDraft, editingSubcategoryId ?? undefined),
+    onSuccess: () => {
+      setActionMessage("Subcategory saved.");
+      setSubcategoryDraft({ ...emptySubcategory, category_id: subcategoryCategoryId });
+      setEditingSubcategoryId(null);
+      void queryClient.invalidateQueries({ queryKey: ["admin-subcategories"] });
+      void queryClient.invalidateQueries({ queryKey: ["subcategories"] });
+      void queryClient.invalidateQueries({ queryKey: ["products"] });
+    },
+  });
+  const subcategoryImageUpload = useMutation({
+    mutationFn: () => uploadAdminSubcategoryImage(
+      editingSubcategoryId as number,
+      subcategoryImageFile as File,
+      subcategoryDraft.image_alt,
+    ),
+    onSuccess: () => {
+      setActionMessage("Subcategory image uploaded.");
+      setSubcategoryImageFile(null);
+      void queryClient.invalidateQueries({ queryKey: ["admin-subcategories"] });
+      void queryClient.invalidateQueries({ queryKey: ["subcategories"] });
+    },
+  });
+  const imageChange = useMutation({
+    mutationFn: () => saveAdminProductImage(
+      editingProductId as number,
+      imageDraft,
+      editingImageId ?? undefined,
+    ),
+    onSuccess: () => {
+      setActionMessage("Product image saved.");
+      setImageDraft({ image_url: "", alt_text: "", sort_order: 0, set_primary: true });
+      setEditingImageId(null);
+      void productImages.refetch();
+      refreshAdminData();
+    },
+  });
+  const imageUpload = useMutation({
+    mutationFn: () => uploadAdminProductImage(
+      editingProductId as number,
+      uploadFile as File,
+      imageDraft,
+    ),
+    onSuccess: () => {
+      setActionMessage("Product image uploaded.");
+      setUploadFile(null);
+      setImageDraft({ image_url: "", alt_text: "", sort_order: 0, set_primary: true });
+      void productImages.refetch();
+      refreshAdminData();
+    },
+  });
+  const imageRemove = useMutation({
+    mutationFn: (imageId: number) => deleteAdminProductImage(editingProductId as number, imageId),
+    onSuccess: () => {
+      setActionMessage("Product image deleted.");
+      void productImages.refetch();
+      refreshAdminData();
+    },
+  });
+  const saveArea = useMutation({
+    mutationFn: saveAdminPincode,
+    onSuccess: () => {
+      setActionMessage("Delivery area saved.");
+      setAreaDraft(emptyArea);
+      refreshAdminData();
+    },
+  });
+  const removeArea = useMutation({
+    mutationFn: deleteAdminPincode,
+    onSuccess: () => {
+      setActionMessage("Delivery area deleted.");
+      refreshAdminData();
+    },
+  });
+  const stockChange = useMutation({
+    mutationFn: ({ productId, delta }: { productId: number; delta: number }) =>
+      adjustInventory(productId, delta, "Admin dashboard adjustment"),
+    onSuccess: () => {
+      setActionMessage("Inventory updated.");
+      refreshAdminData();
+    },
+  });
+  const deliveryAssignment = useMutation({
+    mutationFn: ({ orderId, partnerId }: { orderId: number; partnerId: number }) =>
+      assignDelivery(orderId, partnerId),
+    onSuccess: () => {
+      setActionMessage("Delivery partner assigned.");
+      refreshAdminData();
+    },
+  });
+
+  if (!authorized) {
+    return (
+      <main className="portal-page">
+        <PortalLogin
+          title="Operations dashboard"
+          allowedRoles={["admin", "staff"]}
+          onAuthenticated={setUser}
+        />
+      </main>
+    );
+  }
+
+  function editArea(area: AdminPincode) {
+    setAreaDraft({ ...area });
+    setTab("areas");
+  }
+
+  function submitArea(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setActionMessage("");
+    saveArea.mutate(areaDraft);
+  }
+
+  return (
+    <main className="portal-page admin-page">
+      <header className="portal-heading">
+        <div><span className="eyebrow">MEATIFY OPERATIONS</span><h1>Admin dashboard</h1><p>{user.full_name} · {user.role}</p></div>
+        <button className="outline-button" onClick={() => { clearSession(); setUser(null); }}>Sign out</button>
+      </header>
+      <nav className="portal-tabs" aria-label="Admin sections">
+        {(["overview", "categories", "products", "orders", "areas", "inventory", "customers"] as AdminTab[]).map((item) => (
+          <button key={item} className={tab === item ? "active" : ""} onClick={() => { setTab(item); setActionMessage(""); }}>
+            {item === "areas" ? "Delivery areas" : item}
+          </button>
+        ))}
+      </nav>
+
+      {actionMessage && <p className="portal-success" role="status">{actionMessage}</p>}
+      {(dashboard.isError || orders.isError || areas.isError || inventory.isError || customers.isError || products.isError || categories.isError || subcategories.isError) && (
+        <p className="portal-error" role="alert">Some operations data could not be loaded. Check access and try again.</p>
+      )}
+      {statusChange.isError || saveArea.isError || removeArea.isError || stockChange.isError || deliveryAssignment.isError || productChange.isError || imageChange.isError || imageUpload.isError || imageRemove.isError || categoryChange.isError || categoryImageUpload.isError || subcategoryChange.isError || subcategoryImageUpload.isError
+        ? <p className="portal-error" role="alert">That operation failed. Confirm permissions and values, then retry.</p>
+        : null}
+
+      {tab === "overview" && (
+        <section className="dashboard-stats" aria-label="Store overview">
+          {dashboard.isPending ? <p role="status">Loading dashboard...</p> : dashboard.data && (
+            <>
+              <article><span>Active products</span><strong>{dashboard.data.products}</strong></article>
+              <article><span>Customers</span><strong>{dashboard.data.customers}</strong></article>
+              <article><span>Open orders</span><strong>{dashboard.data.open_orders}</strong></article>
+              <article><span>Low-stock products</span><strong>{dashboard.data.low_stock}</strong></article>
+            </>
+          )}
+        </section>
+      )}
+
+      {tab === "categories" && (
+        <section className="portal-section">
+          <h2>Category and subcategory images</h2>
+          <p>Upload approved category-specific photography. Missing approved images stay clearly marked and use a category placeholder.</p>
+          {isAdmin && (
+            <form className="area-editor product-editor" onSubmit={(event) => {
+              event.preventDefault();
+              categoryChange.mutate();
+            }}>
+              <label>Category name<input value={categoryDraft.name} onChange={(event) => setCategoryDraft({ ...categoryDraft, name: event.target.value })} minLength={2} required /></label>
+              <label>Slug<input value={categoryDraft.slug} onChange={(event) => setCategoryDraft({ ...categoryDraft, slug: event.target.value.toLowerCase().replace(/[^a-z0-9-]+/g, "-") })} pattern="[a-z0-9]+(?:-[a-z0-9]+)*" required /></label>
+              <label>Description<input value={categoryDraft.description} onChange={(event) => setCategoryDraft({ ...categoryDraft, description: event.target.value })} /></label>
+              <label>Category image URL<input value={categoryDraft.image_url} onChange={(event) => setCategoryDraft({ ...categoryDraft, image_url: event.target.value })} /></label>
+              <label>Image alt text<input value={categoryDraft.image_alt} onChange={(event) => setCategoryDraft({ ...categoryDraft, image_alt: event.target.value })} /></label>
+              <label>Display order<input type="number" min="0" value={categoryDraft.sort_order} onChange={(event) => setCategoryDraft({ ...categoryDraft, sort_order: Number(event.target.value) })} /></label>
+              <label className="portal-checkbox"><input type="checkbox" checked={categoryDraft.is_active} onChange={(event) => setCategoryDraft({ ...categoryDraft, is_active: event.target.checked })} /> Active</label>
+              <div className="portal-row-actions">
+                <button className="primary-button" disabled={categoryChange.isPending}>{editingCategoryId ? "Save category" : "Add category"}</button>
+                {editingCategoryId && <button className="outline-button" type="button" onClick={() => { setEditingCategoryId(null); setCategoryDraft(emptyCategory); }}>Cancel</button>}
+              </div>
+            </form>
+          )}
+          {editingCategoryId !== null && isAdmin && (
+            <form className="image-upload-form" onSubmit={(event) => { event.preventDefault(); if (categoryImageFile) categoryImageUpload.mutate(); }}>
+              <label>Upload category image (JPEG, PNG or WebP; max 10 MB)
+                <input type="file" accept="image/jpeg,image/png,image/webp" required onChange={(event) => setCategoryImageFile(event.target.files?.[0] ?? null)} />
+              </label>
+              <button className="outline-button" disabled={!categoryImageFile || categoryImageUpload.isPending}>{categoryImageUpload.isPending ? "Uploading..." : "Upload category image"}</button>
+            </form>
+          )}
+          {categories.isPending ? <p role="status">Loading categories...</p> : (
+            <div className="visual-category-grid">
+              {categories.data?.map((item: Category) => (
+                <article className="visual-category-card" key={item.id}>
+                  <img src={item.image_url || `/placeholders/${item.slug}.svg`} alt={item.image_alt || item.name} loading="lazy" onError={(event) => { event.currentTarget.src = "/product-placeholder.svg"; }} />
+                  <div><strong>{item.name}</strong><small>{item.image_alt.toLowerCase().includes("needs approval") || item.image_url.includes("/placeholders/") ? "Placeholder — approved photo needed" : item.is_active ? "Image configured" : "Inactive"}</small></div>
+                  {isAdmin && <button className="outline-button" onClick={() => {
+                    setCategoryDraft({
+                      name: item.name,
+                      slug: item.slug,
+                      description: item.description,
+                      image_url: item.image_url,
+                      image_alt: item.image_alt,
+                      sort_order: item.sort_order,
+                      is_active: item.is_active,
+                    });
+                    setEditingCategoryId(item.id);
+                  }}>Edit</button>}
+                </article>
+              ))}
+            </div>
+          )}
+
+          <h3 className="subcat-admin-heading">Subcategories</h3>
+          {isAdmin && (
+            <form className="area-editor product-editor" onSubmit={(event) => {
+              event.preventDefault();
+              subcategoryChange.mutate();
+            }}>
+              <label>Parent category<select value={subcategoryDraft.category_id || ""} onChange={(event) => {
+                const category_id = Number(event.target.value);
+                setSubcategoryCategoryId(category_id);
+                setSubcategoryDraft({ ...subcategoryDraft, category_id });
+              }} required>
+                <option value="" disabled>Select category</option>
+                {categories.data?.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+              </select></label>
+              <label>Name<input value={subcategoryDraft.name} onChange={(event) => setSubcategoryDraft({ ...subcategoryDraft, name: event.target.value })} minLength={2} required /></label>
+              <label>Slug<input value={subcategoryDraft.slug} onChange={(event) => setSubcategoryDraft({ ...subcategoryDraft, slug: event.target.value.toLowerCase().replace(/[^a-z0-9-]+/g, "-") })} pattern="[a-z0-9]+(?:-[a-z0-9]+)*" required /></label>
+              <label>Image URL<input value={subcategoryDraft.image_url} onChange={(event) => setSubcategoryDraft({ ...subcategoryDraft, image_url: event.target.value })} /></label>
+              <label>Image alt text<input value={subcategoryDraft.image_alt} onChange={(event) => setSubcategoryDraft({ ...subcategoryDraft, image_alt: event.target.value })} /></label>
+              <label>Display order<input type="number" min="0" value={subcategoryDraft.sort_order} onChange={(event) => setSubcategoryDraft({ ...subcategoryDraft, sort_order: Number(event.target.value) })} /></label>
+              <label className="portal-checkbox"><input type="checkbox" checked={subcategoryDraft.is_active} onChange={(event) => setSubcategoryDraft({ ...subcategoryDraft, is_active: event.target.checked })} /> Active</label>
+              <div className="portal-row-actions">
+                <button className="primary-button" disabled={subcategoryChange.isPending}>{editingSubcategoryId ? "Save subcategory" : "Add subcategory"}</button>
+                {editingSubcategoryId && <button className="outline-button" type="button" onClick={() => { setEditingSubcategoryId(null); setSubcategoryDraft({ ...emptySubcategory, category_id: subcategoryCategoryId }); }}>Cancel</button>}
+              </div>
+            </form>
+          )}
+          {editingSubcategoryId !== null && isAdmin && (
+            <form className="image-upload-form" onSubmit={(event) => { event.preventDefault(); if (subcategoryImageFile) subcategoryImageUpload.mutate(); }}>
+              <label>Upload subcategory image (JPEG, PNG or WebP; max 10 MB)
+                <input type="file" accept="image/jpeg,image/png,image/webp" required onChange={(event) => setSubcategoryImageFile(event.target.files?.[0] ?? null)} />
+              </label>
+              <button className="outline-button" disabled={!subcategoryImageFile || subcategoryImageUpload.isPending}>{subcategoryImageUpload.isPending ? "Uploading..." : "Upload subcategory image"}</button>
+            </form>
+          )}
+          {subcategories.isPending ? <p role="status">Loading subcategories...</p> : (
+            <div className="visual-category-grid">
+              {subcategories.data?.filter((item) => !subcategoryCategoryId || item.category_id === subcategoryCategoryId).map((item: Subcategory) => (
+                <article className="visual-category-card" key={item.id}>
+                  <img src={item.image_url || "/product-placeholder.svg"} alt={item.image_alt || item.name} loading="lazy" onError={(event) => { event.currentTarget.src = "/product-placeholder.svg"; }} />
+                  <div><strong>{item.name}</strong><small>{item.image_alt.toLowerCase().includes("needs approval") || item.image_url.includes("/placeholders/") ? "Placeholder — approved photo needed" : item.is_active ? "Image configured" : "Inactive"}</small></div>
+                  {isAdmin && <button className="outline-button" onClick={() => {
+                    setSubcategoryDraft({
+                      category_id: item.category_id,
+                      name: item.name,
+                      slug: item.slug,
+                      image_url: item.image_url,
+                      image_alt: item.image_alt,
+                      sort_order: item.sort_order,
+                      is_active: item.is_active,
+                    });
+                    setSubcategoryCategoryId(item.category_id);
+                    setEditingSubcategoryId(item.id);
+                  }}>Edit</button>}
+                </article>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
+
+      {tab === "products" && (
+        <section className="portal-section">
+          <h2>Product catalog</h2>
+          <p>Each row is a sellable size or package. Set an accurate price and image before enabling a SKU.</p>
+          {isAdmin && (
+            <form className="area-editor product-editor" onSubmit={(event) => {
+              event.preventDefault();
+              setActionMessage("");
+              productChange.mutate({
+                payload: productDraft,
+                ...(editingProductId !== null ? { productId: editingProductId } : {}),
+              });
+            }}>
+              <label>Category<select value={productDraft.category_id || ""} onChange={(event) => setProductDraft({ ...productDraft, category_id: Number(event.target.value), subcategory_id: null, subcategory: "" })} required>
+                <option value="" disabled>Select category</option>
+                {categories.data?.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
+              </select></label>
+              <label>Product name<input value={productDraft.name} onChange={(event) => setProductDraft({ ...productDraft, name: event.target.value })} minLength={2} required /></label>
+              <label>SKU slug<input value={productDraft.slug} onChange={(event) => setProductDraft({ ...productDraft, slug: event.target.value.toLowerCase().replace(/[^a-z0-9-]+/g, "-") })} pattern="[a-z0-9]+(?:-[a-z0-9]+)*" required /></label>
+              <label>Subcategory<select value={productDraft.subcategory_id ?? ""} onChange={(event) => {
+                const selected = subcategories.data?.find((item) => item.id === Number(event.target.value));
+                setProductDraft({ ...productDraft, subcategory_id: selected?.id ?? null, subcategory: selected?.name ?? "" });
+              }}>
+                <option value="">No subcategory</option>
+                {subcategories.data?.filter((item) => item.category_id === productDraft.category_id && item.is_active).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+              </select></label>
+              <label>Variation group<input value={productDraft.variation_group} onChange={(event) => setProductDraft({ ...productDraft, variation_group: event.target.value })} placeholder="Same key groups sizes / packages" /></label>
+              <label>Weight / package<input value={productDraft.unit_label} onChange={(event) => setProductDraft({ ...productDraft, unit_label: event.target.value })} required /></label>
+              <label>Price (paise)<input type="number" min="0" value={productDraft.price_paise} onChange={(event) => setProductDraft({ ...productDraft, price_paise: Number(event.target.value) })} required /></label>
+              <label>Primary image URL<input type="url" value={productDraft.image_url} onChange={(event) => setProductDraft({ ...productDraft, image_url: event.target.value })} /></label>
+              <label>Description<input value={productDraft.description} onChange={(event) => setProductDraft({ ...productDraft, description: event.target.value })} /></label>
+              <label>Display order<input type="number" min="0" value={productDraft.sort_order} onChange={(event) => setProductDraft({ ...productDraft, sort_order: Number(event.target.value) })} /></label>
+              <label className="portal-checkbox"><input type="checkbox" checked={productDraft.is_active} onChange={(event) => setProductDraft({ ...productDraft, is_active: event.target.checked })} /> Active for customers</label>
+              <div className="portal-row-actions">
+                <button className="primary-button" disabled={productChange.isPending || !productDraft.category_id}>{productChange.isPending ? "Saving..." : editingProductId ? "Save product" : "Add product"}</button>
+                {editingProductId !== null && <button className="outline-button" type="button" onClick={() => { setEditingProductId(null); setProductDraft({ ...emptyProduct, category_id: categories.data?.[0]?.id ?? 0 }); }}>Cancel edit</button>}
+              </div>
+            </form>
+          )}
+          {editingProductId !== null && (
+            <section className="product-image-editor" aria-label="Product image manager">
+              <h3>Product image gallery</h3>
+              <p>Use only verified raw-product or matching package imagery. URLs update customer and cart displays immediately.</p>
+              <form className="area-editor" onSubmit={(event) => {
+                event.preventDefault();
+                setActionMessage("");
+                imageChange.mutate();
+              }}>
+                <label>Image URL<input type="url" value={imageDraft.image_url} onChange={(event) => setImageDraft({ ...imageDraft, image_url: event.target.value })} required /></label>
+                <label>Alt text<input value={imageDraft.alt_text} onChange={(event) => setImageDraft({ ...imageDraft, alt_text: event.target.value })} maxLength={160} /></label>
+                <label>Display order<input type="number" min="0" value={imageDraft.sort_order} onChange={(event) => setImageDraft({ ...imageDraft, sort_order: Number(event.target.value) })} /></label>
+                <label className="portal-checkbox"><input type="checkbox" checked={imageDraft.set_primary} onChange={(event) => setImageDraft({ ...imageDraft, set_primary: event.target.checked })} /> Set as primary</label>
+                <button className="primary-button" disabled={imageChange.isPending}>{editingImageId !== null ? "Save image" : "Add image"}</button>
+              </form>
+              <form className="image-upload-form" onSubmit={(event) => {
+                event.preventDefault();
+                if (uploadFile) imageUpload.mutate();
+              }}>
+                <label>Upload JPEG, PNG or WebP (max 10 MB)
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    onChange={(event) => setUploadFile(event.target.files?.[0] ?? null)}
+                    required
+                  />
+                </label>
+                <button className="outline-button" disabled={!uploadFile || imageUpload.isPending}>
+                  {imageUpload.isPending ? "Uploading..." : "Upload image"}
+                </button>
+              </form>
+              {productImages.isPending ? <p role="status">Loading images...</p> : (
+                <div className="portal-table-wrap"><table className="portal-table">
+                  <thead><tr><th>Preview</th><th>Image URL / alt text</th><th>Order</th><th>Actions</th></tr></thead>
+                  <tbody>{productImages.data?.map((image) => (
+                    <tr key={image.id}>
+                      <td><img className="admin-image-preview" src={image.image_url} alt="" /></td>
+                      <td><strong>{image.image_url}</strong><small>{image.alt_text || "No alt text"}</small></td>
+                      <td>{image.sort_order}</td>
+                      <td><div className="portal-row-actions">
+                        <button className="outline-button" type="button" onClick={() => {
+                          setEditingImageId(image.id);
+                          setImageDraft({
+                            image_url: image.image_url,
+                            alt_text: image.alt_text,
+                            sort_order: image.sort_order,
+                            set_primary: false,
+                          });
+                        }}>Edit</button>
+                        <button className="outline-button" type="button" disabled={imageRemove.isPending} onClick={() => imageRemove.mutate(image.id)}>Delete</button>
+                      </div></td>
+                    </tr>
+                  ))}</tbody>
+                </table></div>
+              )}
+            </section>
+          )}
+          {products.isPending ? <p role="status">Loading products...</p> : (
+            <div className="portal-table-wrap"><table className="portal-table">
+              <thead><tr><th>Product / SKU</th><th>Category / group</th><th>Package</th><th>Price</th><th>Stock</th><th>Status</th><th>Actions</th></tr></thead>
+              <tbody>{products.data?.map((product: Product) => (
+                <tr key={product.id}>
+                  <td><strong>{product.name}</strong><small>{product.slug}</small></td>
+                  <td>{product.category.name}<small>{product.subcategory || "No subcategory"} · {product.variation_group || "Ungrouped"}</small></td>
+                  <td>{product.unit_label}</td>
+                  <td>{money(product.price_paise)}</td>
+                  <td>{product.available_quantity}</td>
+                  <td><span className="status-pill">{product.available_quantity > 0 ? "in stock" : "out of stock"}</span><small>{product.is_active ? "active" : "inactive"}</small></td>
+                  <td>{isAdmin && <button className="outline-button" onClick={() => {
+                    setProductDraft({
+                      category_id: product.category.id,
+                      subcategory_id: product.subcategory_id,
+                      name: product.name,
+                      slug: product.slug,
+                      description: product.description,
+                      image_url: product.image_url,
+                      subcategory: product.subcategory,
+                      variation_group: product.variation_group,
+                      price_paise: product.price_paise,
+                      unit_label: product.unit_label,
+                      is_active: product.is_active,
+                      sort_order: product.sort_order,
+                    });
+                    setEditingProductId(product.id);
+                    setTab("products");
+                  }}>Edit</button>}</td>
+                </tr>
+              ))}</tbody>
+            </table></div>
+          )}
+        </section>
+      )}
+
+      {tab === "orders" && (
+        <section className="portal-section">
+          <h2>Order operations</h2>
+          {orders.isPending ? <p role="status">Loading orders...</p> : (
+            <div className="portal-table-wrap">
+              <table className="portal-table">
+                <thead><tr><th>Order</th><th>Customer / destination</th><th>Total / payment</th><th>Status actions</th><th>Delivery assignment</th></tr></thead>
+                <tbody>
+                  {orders.data?.map((order) => (
+                    <tr key={order.id}>
+                      <td><strong>{order.order_number}</strong><small>{new Date(order.created_at).toLocaleString()}</small></td>
+                      <td>{order.delivery_recipient_name}<small>{order.delivery_line1}, {order.pincode}</small></td>
+                      <td>{money(order.total_paise)}<small>{order.payment_method} · {order.payment_status}</small></td>
+                      <td><span className="status-pill">{order.status.replace(/_/g, " ")}</span><div className="portal-row-actions">
+                        {nextOrderStatuses(order.status, order.payment_method, order.payment_status).map((next) => (
+                          <button
+                            key={next}
+                            className="outline-button"
+                            disabled={statusChange.isPending}
+                            onClick={() => statusChange.mutate({ id: order.id, status: next })}
+                          >{next.replace(/_/g, " ")}</button>
+                        ))}
+                      </div></td>
+                      <td>{isAdmin && order.status === "ready_for_pickup" && (
+                        <form className="assign-form" onSubmit={(event) => {
+                          event.preventDefault();
+                          const partnerId = Number(partnerIds[order.id]);
+                          if (Number.isInteger(partnerId) && partnerId > 0) {
+                            deliveryAssignment.mutate({ orderId: order.id, partnerId });
+                          }
+                        }}>
+                          <input
+                            aria-label={`Delivery partner user ID for ${order.order_number}`}
+                            inputMode="numeric"
+                            placeholder="Partner user ID"
+                            value={partnerIds[order.id] || ""}
+                            onChange={(event) => setPartnerIds({ ...partnerIds, [order.id]: event.target.value.replace(/\D/g, "") })}
+                          />
+                          <button className="outline-button" disabled={deliveryAssignment.isPending}>Assign</button>
+                        </form>
+                      )}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      )}
+
+      {tab === "areas" && (
+        <section className="portal-section">
+          <h2>Delivery areas</h2>
+          {isAdmin && (
+            <form className="area-editor" onSubmit={submitArea}>
+              <label>PIN code<input value={areaDraft.pincode} onChange={(event) => setAreaDraft({ ...areaDraft, pincode: event.target.value.replace(/\D/g, "").slice(0, 6) })} pattern="[0-9]{6}" required /></label>
+              <label>Area<input value={areaDraft.area} onChange={(event) => setAreaDraft({ ...areaDraft, area: event.target.value })} minLength={2} required /></label>
+              <label>City<input value={areaDraft.city} onChange={(event) => setAreaDraft({ ...areaDraft, city: event.target.value })} required /></label>
+              <label>State<input value={areaDraft.state} onChange={(event) => setAreaDraft({ ...areaDraft, state: event.target.value })} required /></label>
+              <label>Delivery fee (paise)<input type="number" min="0" value={areaDraft.delivery_fee_paise} onChange={(event) => setAreaDraft({ ...areaDraft, delivery_fee_paise: Number(event.target.value) })} required /></label>
+              <label>Minimum (paise)<input type="number" min="0" value={areaDraft.minimum_order_paise} onChange={(event) => setAreaDraft({ ...areaDraft, minimum_order_paise: Number(event.target.value) })} required /></label>
+              <label>Free threshold (paise)<input type="number" min="0" value={areaDraft.free_delivery_threshold_paise ?? ""} onChange={(event) => setAreaDraft({ ...areaDraft, free_delivery_threshold_paise: event.target.value ? Number(event.target.value) : null })} /></label>
+              <label>Estimate (minutes)<input type="number" min="1" value={areaDraft.estimated_delivery_minutes ?? ""} onChange={(event) => setAreaDraft({ ...areaDraft, estimated_delivery_minutes: event.target.value ? Number(event.target.value) : null })} /></label>
+              <label className="portal-checkbox"><input type="checkbox" checked={areaDraft.is_serviceable} onChange={(event) => setAreaDraft({ ...areaDraft, is_serviceable: event.target.checked })} /> Serviceable</label>
+              <div className="portal-row-actions">
+                <button className="primary-button" disabled={saveArea.isPending}>{saveArea.isPending ? "Saving..." : areaDraft.area ? "Save area" : "Create area"}</button>
+                {areaDraft.area && <button className="outline-button" type="button" onClick={() => setAreaDraft(emptyArea)}>Clear</button>}
+              </div>
+            </form>
+          )}
+          {areas.isPending ? <p role="status">Loading delivery areas...</p> : (
+            <div className="portal-table-wrap"><table className="portal-table">
+              <thead><tr><th>PIN / locality</th><th>Service</th><th>Fee / minimum</th><th>Free threshold / estimate</th><th>Actions</th></tr></thead>
+              <tbody>{areas.data?.map((area) => (
+                <tr key={area.pincode}>
+                  <td><strong>{area.pincode}</strong><small>{area.area}, {area.city}</small></td>
+                  <td><span className="status-pill">{area.is_serviceable ? "active" : "inactive"}</span></td>
+                  <td>{money(area.delivery_fee_paise)}<small>Minimum {money(area.minimum_order_paise)}</small></td>
+                  <td>{area.free_delivery_threshold_paise === null ? "—" : money(area.free_delivery_threshold_paise)}<small>{area.estimated_delivery_minutes ? `${area.estimated_delivery_minutes} min` : "No estimate"}</small></td>
+                  <td>{isAdmin && <div className="portal-row-actions">
+                    <button className="outline-button" onClick={() => editArea(area)}>Edit</button>
+                    <button className="outline-button" disabled={removeArea.isPending} onClick={() => {
+                      if (window.confirm(`Delete delivery area ${area.pincode}?`)) removeArea.mutate(area.pincode);
+                    }}>Delete</button>
+                  </div>}</td>
+                </tr>
+              ))}</tbody>
+            </table></div>
+          )}
+        </section>
+      )}
+
+      {tab === "inventory" && (
+        <section className="portal-section">
+          <h2>Inventory</h2>
+          {inventory.isPending ? <p role="status">Loading inventory...</p> : (
+            <div className="portal-table-wrap"><table className="portal-table">
+              <thead><tr><th>Product</th><th>On hand</th><th>Reserved</th><th>Available</th><th>Adjustment</th></tr></thead>
+              <tbody>{inventory.data?.map((item) => (
+                <tr key={item.product_id}>
+                  <td>{item.product_name}</td><td>{item.on_hand}</td><td>{item.reserved}</td><td>{item.available}</td>
+                  <td><form className="assign-form" onSubmit={(event) => {
+                    event.preventDefault();
+                    const delta = Number(deltas[item.product_id]);
+                    if (Number.isInteger(delta) && delta !== 0) stockChange.mutate({ productId: item.product_id, delta });
+                  }}>
+                    <input aria-label={`Stock adjustment for ${item.product_name}`} type="number" value={deltas[item.product_id] || ""} onChange={(event) => setDeltas({ ...deltas, [item.product_id]: event.target.value })} />
+                    <button className="outline-button" disabled={stockChange.isPending}>Adjust</button>
+                  </form></td>
+                </tr>
+              ))}</tbody>
+            </table></div>
+          )}
+        </section>
+      )}
+
+      {tab === "customers" && (
+        <section className="portal-section">
+          <h2>Customers</h2>
+          {customers.isPending ? <p role="status">Loading customers...</p> : (
+            <div className="portal-table-wrap"><table className="portal-table">
+              <thead><tr><th>Name</th><th>Email</th><th>Phone</th><th>Account role</th></tr></thead>
+              <tbody>{customers.data?.map((customer) => (
+                <tr key={customer.id}><td>{customer.full_name}</td><td>{customer.email}</td><td>{customer.phone || "—"}</td><td>{customer.role}</td></tr>
+              ))}</tbody>
+            </table></div>
+          )}
+        </section>
+      )}
+      <a className="portal-return" href="/">Return to shop</a>
+    </main>
+  );
+}

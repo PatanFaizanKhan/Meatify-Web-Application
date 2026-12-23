@@ -1,0 +1,178 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import AccountPage from "./OrdersPage";
+import AdminDashboard from "./AdminDashboard";
+import DeliveryPortal from "./DeliveryPortal";
+import type { AuthSession, DeliveryAssignment, Order } from "./types";
+
+const mocks = vi.hoisted(() => ({
+  adjustInventory: vi.fn(),
+  assignDelivery: vi.fn(),
+  cancelOrder: vi.fn(),
+  deleteAdminPincode: vi.fn(),
+  deleteAdminProductImage: vi.fn(),
+  fetchAdminCustomers: vi.fn(),
+  fetchAdminCategories: vi.fn(),
+  fetchAdminProductImages: vi.fn(),
+  fetchAdminDashboard: vi.fn(),
+  fetchAdminInventory: vi.fn(),
+  fetchAdminOrders: vi.fn(),
+  fetchAdminPincodes: vi.fn(),
+  fetchAdminProducts: vi.fn(),
+  fetchCategories: vi.fn(),
+  fetchDeliveryAssignments: vi.fn(),
+  fetchOrderTimeline: vi.fn(),
+  fetchOrders: vi.fn(),
+  loginCustomer: vi.fn(),
+  registerCustomer: vi.fn(),
+  saveAdminPincode: vi.fn(),
+  saveAdminProductImage: vi.fn(),
+  saveAdminProduct: vi.fn(),
+  uploadAdminProductImage: vi.fn(),
+  setAdminOrderStatus: vi.fn(),
+  updateDeliveryStatus: vi.fn(),
+}));
+
+vi.mock("./api", () => mocks);
+
+const customerSession: AuthSession = {
+  access_token: "customer-token",
+  token_type: "bearer",
+  user: {
+    id: 21,
+    email: "customer@example.com",
+    full_name: "MEATIFY Customer",
+    phone: "+919876543210",
+    role: "customer",
+  },
+};
+
+const adminSession: AuthSession = {
+  ...customerSession,
+  user: { ...customerSession.user, id: 22, role: "admin" },
+};
+
+const deliverySession: AuthSession = {
+  ...customerSession,
+  user: { ...customerSession.user, id: 23, role: "delivery" },
+};
+
+const order: Order = {
+  id: 7,
+  order_number: "MFORDER7",
+  status: "confirmed",
+  payment_method: "cod",
+  payment_status: "pending",
+  pincode: "560038",
+  delivery_recipient_name: "MEATIFY Customer",
+  delivery_phone: "+919876543210",
+  delivery_line1: "12 Example Road",
+  delivery_line2: "",
+  delivery_landmark: "",
+  subtotal_paise: 57800,
+  delivery_fee_paise: 0,
+  total_paise: 57800,
+  delivery_slot: "Next available",
+  created_at: "2026-12-22T00:00:00Z",
+  items: [{
+    product_id: 1,
+    product_name: "Chicken Curry Cut",
+    variant_label: "500 g",
+    quantity: 2,
+    unit_price_paise: 28900,
+    line_total_paise: 57800,
+  }],
+};
+
+const assignment: DeliveryAssignment = {
+  id: 14,
+  order_id: order.id,
+  partner_user_id: 23,
+  status: "assigned",
+  assigned_at: "2026-12-22T00:00:00Z",
+  delivered_at: null,
+  order: { ...order, status: "ready_for_pickup" },
+};
+
+function renderPortal(element: React.ReactElement) {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(<QueryClientProvider client={queryClient}>{element}</QueryClientProvider>);
+}
+
+describe("customer and staff portals", () => {
+  afterEach(() => {
+    cleanup();
+    vi.clearAllMocks();
+    sessionStorage.clear();
+  });
+
+  it("shows customer order history and allows an eligible COD cancellation", async () => {
+    mocks.loginCustomer.mockResolvedValue(customerSession);
+    mocks.fetchOrders.mockResolvedValue([order]);
+    mocks.fetchOrderTimeline.mockResolvedValue([
+      { status: "confirmed", note: "", created_at: "2026-12-22T00:00:00Z" },
+    ]);
+    mocks.cancelOrder.mockResolvedValue({ ...order, status: "cancelled" });
+
+    renderPortal(<AccountPage />);
+    fireEvent.change(screen.getByLabelText("Email"), { target: { value: customerSession.user.email } });
+    fireEvent.change(screen.getByLabelText("Password"), { target: { value: "Correct1!" } });
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+
+    expect(await screen.findByText("MFORDER7")).toBeInTheDocument();
+    expect(screen.getByText("2 × Chicken Curry Cut — ₹578")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "View order timeline" }));
+    expect(await screen.findByRole("list", { name: "Order status timeline" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel order" }));
+    await waitFor(() => expect(mocks.cancelOrder.mock.calls[0][0]).toBe(order.id));
+  });
+
+  it("shows protected admin summary metrics", async () => {
+    mocks.loginCustomer.mockResolvedValue(adminSession);
+    mocks.fetchAdminDashboard.mockResolvedValue({
+      products: 7,
+      customers: 4,
+      open_orders: 2,
+      low_stock: 1,
+    });
+    mocks.fetchAdminOrders.mockResolvedValue([]);
+    mocks.fetchAdminPincodes.mockResolvedValue([]);
+    mocks.fetchAdminInventory.mockResolvedValue([]);
+    mocks.fetchAdminCustomers.mockResolvedValue([]);
+    mocks.fetchAdminProducts.mockResolvedValue([]);
+    mocks.fetchAdminCategories.mockResolvedValue([{ id: 1, name: "Chicken", slug: "chicken", description: "" }]);
+    mocks.fetchAdminProductImages.mockResolvedValue([]);
+
+    renderPortal(<AdminDashboard />);
+    fireEvent.change(screen.getByLabelText("Email"), { target: { value: adminSession.user.email } });
+    fireEvent.change(screen.getByLabelText("Password"), { target: { value: "Correct1!" } });
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+
+    expect(await screen.findByText("Active products")).toBeInTheDocument();
+    expect(screen.getByText("Open orders")).toBeInTheDocument();
+    expect(screen.getByText("Low-stock products")).toBeInTheDocument();
+    expect(mocks.fetchAdminDashboard).toHaveBeenCalledOnce();
+  });
+
+  it("lets a delivery partner progress only an assigned ready job", async () => {
+    mocks.loginCustomer.mockResolvedValue(deliverySession);
+    mocks.fetchDeliveryAssignments.mockResolvedValue([assignment]);
+    mocks.updateDeliveryStatus.mockResolvedValue({
+      ...assignment,
+      status: "out_for_delivery",
+      order: { ...assignment.order, status: "out_for_delivery" },
+    });
+
+    renderPortal(<DeliveryPortal />);
+    fireEvent.change(screen.getByLabelText("Email"), { target: { value: deliverySession.user.email } });
+    fireEvent.change(screen.getByLabelText("Password"), { target: { value: "Correct1!" } });
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+
+    expect(await screen.findByText("MFORDER7")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Mark out for delivery" }));
+    await waitFor(() => {
+      expect(mocks.updateDeliveryStatus).toHaveBeenCalledWith(assignment.id, "out_for_delivery");
+    });
+  });
+});

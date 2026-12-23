@@ -1,0 +1,225 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { BrowserRouter } from "react-router-dom";
+import App from "./App";
+import { checkServiceability, fetchProducts, searchServiceAreas } from "./api";
+import { clearSession, saveSession } from "./session";
+import type { Category, Product, Serviceability } from "./types";
+
+const chicken: Category = {
+  id: 1,
+  name: "Chicken",
+  slug: "chicken",
+  description: "",
+  image_url: "/placeholders/chicken.svg",
+  image_alt: "Chicken image placeholder",
+  sort_order: 1,
+  is_active: true,
+};
+const product: Product = {
+  id: 1,
+  name: "Chicken Curry Cut",
+  slug: "chicken-curry-cut",
+  description: "Fresh curry pieces",
+  image_url: "",
+  subcategory_id: null,
+  subcategory_image_url: "",
+  subcategory_image_alt: "",
+  subcategory: "Curry Cuts",
+  variation_group: "chicken-curry-cut",
+  price_paise: 28900,
+  unit_label: "500 g",
+  available_quantity: 10,
+  is_active: true,
+  sort_order: 1,
+  images: [],
+  category: chicken,
+};
+
+vi.mock("./api", () => ({
+  fetchCategories: vi.fn(async () => [chicken]),
+  fetchSubcategories: vi.fn(async () => [{
+    id: 1,
+    category_id: chicken.id,
+    name: "Curry Cuts",
+    slug: "curry-cuts",
+    image_url: "/placeholders/chicken.svg",
+    image_alt: "placeholder",
+    sort_order: 1,
+    is_active: true,
+  }]),
+  fetchProducts: vi.fn(async ({ q = "" }: { q?: string }) => ({
+    items: product.name.toLowerCase().includes(q.toLowerCase()) ? [product] : [],
+    total: product.name.toLowerCase().includes(q.toLowerCase()) ? 1 : 0,
+  })),
+  checkServiceability: vi.fn(),
+  searchServiceAreas: vi.fn(async () => [
+    {
+      pincode: "560038",
+      serviceable: true,
+      area: "Indiranagar",
+      city: "Bengaluru",
+      state: "Karnataka",
+      delivery_fee_paise: 0,
+      minimum_order_paise: 49900,
+      free_delivery_threshold_paise: 50000,
+      estimated_delivery_minutes: 90,
+    },
+  ]),
+}));
+
+function renderApp() {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <BrowserRouter><App /></BrowserRouter>
+    </QueryClientProvider>,
+  );
+}
+
+describe("customer storefront", () => {
+  afterEach(() => {
+    cleanup();
+    localStorage.clear();
+    clearSession();
+  });
+
+  it("loads products and filters the catalog through search", async () => {
+    renderApp();
+    expect(await screen.findByText("Chicken Curry Cut")).toBeInTheDocument();
+
+    fireEvent.change(screen.getByRole("textbox", { name: "Search products" }), {
+      target: { value: "not available" },
+    });
+    expect(await screen.findByText("No cuts found")).toBeInTheDocument();
+  });
+
+  it("uses the product SKU photo when one is configured", async () => {
+    vi.mocked(fetchProducts).mockResolvedValueOnce({
+      items: [{
+        ...product,
+        image_url: "/product-images/chicken-pieces.jpg",
+      }],
+      total: 1,
+    });
+
+    renderApp();
+    const image = await screen.findByRole("img", { name: "Chicken Curry Cut" });
+    expect(image).toHaveAttribute("src", "/product-images/chicken-pieces.jpg");
+  });
+
+  it("does not substitute a different cut photo when the SKU image is missing", async () => {
+    vi.mocked(fetchProducts).mockResolvedValueOnce({
+      items: [{
+        ...product,
+        subcategory_image_url: "/product-images/chicken-drumsticks.jpg",
+        subcategory_image_alt: "Raw chicken drumsticks",
+      }],
+      total: 1,
+    });
+
+    renderApp();
+    const image = await screen.findByRole("img", { name: "Chicken Curry Cut" });
+    expect(image).toHaveAttribute("src", "/placeholders/chicken.svg");
+    expect(image).not.toHaveAttribute("src", "/product-images/chicken-drumsticks.jpg");
+  });
+
+  it("adds a product to the saved basket and changes its quantity", async () => {
+    renderApp();
+    await screen.findByText("Chicken Curry Cut");
+    fireEvent.click(screen.getByRole("button", { name: "Add Chicken Curry Cut to basket" }));
+
+    expect(await screen.findByRole("dialog", { name: /My basket/ })).toBeInTheDocument();
+    expect(screen.getAllByText("₹289")).not.toHaveLength(0);
+    expect(JSON.parse(localStorage.getItem("meatify-cart-v1") || "[]")[0].quantity).toBe(1);
+
+    fireEvent.click(screen.getByRole("button", { name: "Add one Chicken Curry Cut" }));
+    await waitFor(() => {
+      expect(JSON.parse(localStorage.getItem("meatify-cart-v1") || "[]")[0].quantity).toBe(2);
+    });
+  });
+
+  it("adds the selected size as its own cart SKU", async () => {
+    vi.mocked(fetchProducts).mockResolvedValueOnce({
+      items: [
+        product,
+        {
+          ...product,
+          id: 2,
+          slug: "chicken-curry-cut-1kg",
+          price_paise: 52000,
+          unit_label: "1 kg",
+        },
+      ],
+      total: 2,
+    });
+    renderApp();
+    const size = await screen.findByRole("combobox", { name: "Cut or pack size for Chicken Curry Cut" });
+    fireEvent.change(size, { target: { value: "2" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add Chicken Curry Cut to basket" }));
+
+    expect(JSON.parse(localStorage.getItem("meatify-cart-v1") || "[]")[0].product.id).toBe(2);
+    expect(JSON.parse(localStorage.getItem("meatify-cart-v1") || "[]")[0].product.unit_label).toBe("1 kg");
+  });
+
+  it("recalculates the delivery quote as the basket subtotal changes", async () => {
+    localStorage.setItem("meatify-pincode", "560038");
+    vi.mocked(checkServiceability).mockImplementation(async (pincode, subtotal) => ({
+      pincode,
+      serviceable: true,
+      area: "Indiranagar",
+      delivery_fee_paise: (subtotal ?? 0) >= 50000 ? 0 : 2500,
+      minimum_order_paise: 25000,
+      free_delivery_threshold_paise: 50000,
+      estimated_delivery_minutes: 90,
+    } satisfies Serviceability));
+
+    renderApp();
+    await screen.findByText("Chicken Curry Cut");
+    fireEvent.click(screen.getByRole("button", { name: "Add Chicken Curry Cut to basket" }));
+
+    expect(await screen.findByText(/Add ₹211 more for free delivery/)).toBeInTheDocument();
+    expect(checkServiceability).toHaveBeenCalledWith("560038", 28900);
+
+    fireEvent.click(screen.getByRole("button", { name: "Add one Chicken Curry Cut" }));
+    expect(await screen.findByText("Free delivery applied.")).toBeInTheDocument();
+    await waitFor(() => expect(checkServiceability).toHaveBeenCalledWith("560038", 57800));
+  });
+
+  it("opens delivery-area selection and allows choosing by area name or seeing current location option", async () => {
+    renderApp();
+    fireEvent.click(screen.getByRole("button", { name: /Choose your area/ }));
+
+    expect(await screen.findByRole("dialog", { name: "Where should we deliver?" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Use current location/i })).toBeInTheDocument();
+
+    const input = screen.getByRole("textbox", { name: "Area name or 6-digit PIN code" });
+    fireEvent.change(input, { target: { value: "Indiranagar" } });
+    fireEvent.click(screen.getByRole("button", { name: /Check area/i }));
+
+    expect(await screen.findByText(/Good news — we deliver to Indiranagar \(560038\)/)).toBeInTheDocument();
+    expect(searchServiceAreas).toHaveBeenCalled();
+  });
+
+  it("shows Login in the top bar when signed out and My account when signed in", async () => {
+    renderApp();
+    expect(screen.getByRole("link", { name: "Login to your account" })).toHaveTextContent("Login");
+
+    saveSession({
+      access_token: "test-token",
+      token_type: "bearer",
+      user: {
+        id: 1,
+        email: "customer@example.com",
+        full_name: "Test Customer",
+        phone: null,
+        role: "customer",
+      },
+    });
+
+    await waitFor(() => {
+      expect(screen.getByRole("link", { name: "My account and orders" })).toHaveTextContent("My account");
+    });
+  });
+});

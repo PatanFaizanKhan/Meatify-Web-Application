@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 420">
+  <rect width="640" height="420" fill="#f3e8df"/>
+  <circle cx="320" cy="170" r="68" fill="#fffaf4" stroke="#b37c68" stroke-width="3"/>
+  <path d="M288 172c12-29 53-35 70-8 12 19 2 47-18 57l-20 10-24-11c-20-10-19-33-8-48z" fill="#d7a58d"/>
+  <text x="320" y="292" text-anchor="middle" fill="#714e43" font-family="Arial,sans-serif" font-size="24" letter-spacing="3">RAW CHICKEN</text>
+  <text x="320" y="326" text-anchor="middle" fill="#8d786e" font-family="Arial,sans-serif" font-size="15">Product image coming soon</text>
+</svg>

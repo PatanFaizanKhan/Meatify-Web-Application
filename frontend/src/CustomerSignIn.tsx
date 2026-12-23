@@ -1,0 +1,116 @@
+import { useState } from "react";
+import { isAxiosError } from "axios";
+import { Eye, EyeOff } from "lucide-react";
+import { loginCustomer, registerCustomer } from "./api";
+import type { AuthSession } from "./types";
+
+interface Props {
+  onAuthenticated: (session: AuthSession) => void | Promise<void>;
+}
+
+const PASSWORD_RULE_MESSAGE =
+  "Password must be at least 8 characters and include an uppercase letter, a number, and a special character.";
+
+function validatePassword(password: string): string | null {
+  if (
+    password.length < 8 ||
+    !/[A-Z]/.test(password) ||
+    !/[0-9]/.test(password) ||
+    !/[^A-Za-z0-9]/.test(password)
+  ) {
+    return PASSWORD_RULE_MESSAGE;
+  }
+  return null;
+}
+
+function messageFromError(error: unknown): string {
+  if (isAxiosError<{ detail?: string }>(error) && error.response?.data.detail) {
+    return error.response.data.detail;
+  }
+  return "We couldn't complete that request. Please try again.";
+}
+
+export default function CustomerSignIn({ onAuthenticated }: Props) {
+  const [creatingAccount, setCreatingAccount] = useState(false);
+  const [fullName, setFullName] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [message, setMessage] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  async function submitCredentials(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const passwordError = validatePassword(password);
+    if (passwordError) {
+      setMessage(passwordError);
+      return;
+    }
+    setBusy(true);
+    setMessage("");
+    try {
+      const session = creatingAccount
+        ? await registerCustomer({ full_name: fullName, email, password })
+        : await loginCustomer({ email, password });
+      if (session.user.role !== "customer") {
+        setMessage("Use the appropriate staff portal for this account.");
+        return;
+      }
+      await onAuthenticated(session);
+    } catch (error) {
+      setMessage(messageFromError(error));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="customer-sign-in">
+      <div className="checkout-intro">
+        <h3>{creatingAccount ? "Create your account" : "Sign in to MEATIFY"}</h3>
+        <p>{creatingAccount ? "Create an account with your name and email address." : "Use your email and password to continue."}</p>
+      </div>
+      <form onSubmit={submitCredentials}>
+        {creatingAccount && (
+          <label>Full name<input autoComplete="name" value={fullName} onChange={(event) => setFullName(event.target.value)} minLength={2} maxLength={120} required /></label>
+        )}
+        <label>Email<input type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} required /></label>
+        <label>
+          Password
+          <div className="password-input-wrap">
+            <input
+              type={showPassword ? "text" : "password"}
+              autoComplete={creatingAccount ? "new-password" : "current-password"}
+              minLength={8}
+              maxLength={128}
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              required
+            />
+            <button
+              type="button"
+              className="password-toggle"
+              onClick={() => setShowPassword((prev) => !prev)}
+              aria-label={showPassword ? "Hide password" : "Show password"}
+              aria-pressed={showPassword}
+            >
+              {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+            </button>
+          </div>
+        </label>
+        <p className="password-hint">At least 8 characters with 1 uppercase letter, 1 number, and 1 special character.</p>
+        {message && <p className="checkout-error" role="alert">{message}</p>}
+        <button className="primary-button checkout-button" disabled={busy}>
+          {busy ? "Please wait..." : creatingAccount ? "Create account" : "Sign in"}
+        </button>
+      </form>
+      <button
+        type="button"
+        className="checkout-text-button"
+        onClick={() => { setCreatingAccount(!creatingAccount); setMessage(""); }}
+      >
+        {creatingAccount ? "Already have an account? Sign in" : "New to MEATIFY? Create an account"}
+      </button>
+    </section>
+  );
+}

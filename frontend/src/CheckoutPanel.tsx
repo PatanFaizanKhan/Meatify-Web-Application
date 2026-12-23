@@ -1,0 +1,188 @@
+import { useEffect, useState } from "react";
+import { isAxiosError } from "axios";
+import DeliveryQuote from "./DeliveryQuote";
+import {
+  createAddress,
+  fetchAddresses,
+  placeCashOrder,
+  setCartItem,
+} from "./api";
+import type { Address, AddressWrite, AuthSession, User } from "./types";
+import { cartSubtotalPaise, type CartLine } from "./cart";
+import { useDeliveryQuote } from "./useDeliveryQuote";
+import CustomerSignIn from "./CustomerSignIn";
+import { readStoredUser, saveSession as persistSession } from "./session";
+
+interface Props {
+  cart: CartLine[];
+  onBack: () => void;
+  onOrdered: () => void;
+}
+
+function errorMessage(error: unknown): string {
+  if (isAxiosError<{ detail?: string }>(error) && error.response?.data.detail) {
+    return error.response.data.detail;
+  }
+  return "We couldn't complete that request. Please try again.";
+}
+
+const initialAddress = (): AddressWrite => ({
+  label: "Home",
+  recipient_name: "",
+  phone: "",
+  line1: "",
+  line2: "",
+  landmark: "",
+  pincode: localStorage.getItem("meatify-pincode") || "",
+});
+
+export default function CheckoutPanel({ cart, onBack, onOrdered }: Props) {
+  const [user, setUser] = useState<User | null>(readStoredUser);
+  const [addresses, setAddresses] = useState<Address[]>([]);
+  const [selectedAddressId, setSelectedAddressId] = useState("");
+  const [addingAddress, setAddingAddress] = useState(false);
+  const [address, setAddress] = useState<AddressWrite>(initialAddress);
+  const [message, setMessage] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [orderNumber, setOrderNumber] = useState("");
+  const subtotal = cartSubtotalPaise(cart);
+  const selectedAddress = addresses.find((item) => item.id === Number(selectedAddressId));
+  const deliveryPincode = addingAddress
+    ? address.pincode
+    : selectedAddress?.pincode || address.pincode;
+  const quote = useDeliveryQuote(deliveryPincode, subtotal);
+  const canPlaceOrder = Boolean(
+    quote.data?.serviceable &&
+    subtotal >= (quote.data.minimum_order_paise ?? 0),
+  );
+
+  useEffect(() => {
+    if (!user) return;
+    setAddress((current) => ({
+      ...current,
+      recipient_name: current.recipient_name || user.full_name,
+      phone: current.phone || user.phone || "",
+    }));
+    void fetchAddresses()
+      .then((saved) => {
+        setAddresses(saved);
+        if (saved.length) setSelectedAddressId(String(saved[0].id));
+        else setAddingAddress(true);
+      })
+      .catch((error: unknown) => {
+        setAddingAddress(true);
+        setMessage(errorMessage(error));
+      });
+  }, [user]);
+
+  function saveAuthenticatedSession(session: AuthSession) {
+    persistSession(session);
+    setUser(session.user);
+    setMessage("");
+  }
+
+  async function handleCustomerAuthenticated(session: AuthSession) {
+    saveAuthenticatedSession(session);
+    for (const item of cart) await setCartItem(item.product.id, item.quantity);
+  }
+
+  async function submitOrder(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!user) return;
+    setBusy(true);
+    setMessage("");
+    try {
+      let addressId = Number(selectedAddressId);
+      let pincode = addresses.find((item) => item.id === addressId)?.pincode || "";
+      if (addingAddress || !addressId) {
+        const saved = await createAddress(address);
+        addressId = saved.id;
+        pincode = saved.pincode;
+        setAddresses((current) => [...current, saved]);
+        setSelectedAddressId(String(saved.id));
+        setAddingAddress(false);
+      }
+      const order = await placeCashOrder({ address_id: addressId, pincode });
+      setOrderNumber(order.order_number);
+      onOrdered();
+    } catch (error) {
+      setMessage(errorMessage(error));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function updateAddress(field: keyof AddressWrite, value: string) {
+    setAddress((current) => ({ ...current, [field]: value }));
+  }
+
+  if (orderNumber) {
+    return (
+      <div className="checkout-panel checkout-success" role="status">
+        <h3>Order placed</h3>
+        <p>Your order number is <strong>{orderNumber}</strong>.</p>
+        <p>Payment is due on delivery.</p>
+        <button className="primary-button" onClick={onBack}>Continue shopping</button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="checkout-panel">
+      {!user ? (
+        <CustomerSignIn onAuthenticated={handleCustomerAuthenticated} />
+      ) : (
+        <>
+          <div className="checkout-intro">
+            <h3>Delivery details</h3>
+            <p>Signed in as {user.email}</p>
+          </div>
+          <DeliveryQuote pincode={deliveryPincode} subtotalPaise={subtotal} />
+          {addresses.length > 0 && (
+            <label>Saved address
+              <select
+                value={addingAddress ? "new" : selectedAddressId}
+                onChange={(event) => {
+                  setAddingAddress(event.target.value === "new");
+                  setSelectedAddressId(event.target.value === "new" ? "" : event.target.value);
+                }}
+              >
+                {addresses.map((saved) => (
+                  <option key={saved.id} value={saved.id}>
+                    {saved.label}: {saved.line1}, {saved.pincode}
+                  </option>
+                ))}
+                <option value="new">Add a new address</option>
+              </select>
+            </label>
+          )}
+          {addingAddress && (
+            <form onSubmit={submitOrder}>
+              <label>Recipient name<input autoComplete="name" value={address.recipient_name} onChange={(event) => updateAddress("recipient_name", event.target.value)} minLength={2} required /></label>
+              <label>Phone<input autoComplete="tel" value={address.phone} onChange={(event) => updateAddress("phone", event.target.value)} pattern="\+?[0-9]{10,15}" required /></label>
+              <label>Address line<input autoComplete="street-address" value={address.line1} onChange={(event) => updateAddress("line1", event.target.value)} minLength={3} required /></label>
+              <label>Address line 2 (optional)<input value={address.line2} onChange={(event) => updateAddress("line2", event.target.value)} /></label>
+              <label>Landmark (optional)<input value={address.landmark} onChange={(event) => updateAddress("landmark", event.target.value)} /></label>
+              <label>PIN code<input inputMode="numeric" pattern="[0-9]{6}" maxLength={6} value={address.pincode} onChange={(event) => updateAddress("pincode", event.target.value.replace(/\D/g, ""))} required /></label>
+              {message && <p className="checkout-error" role="alert">{message}</p>}
+              <p className="checkout-payment-note">Cash on delivery. Online payment is not available in this checkout yet.</p>
+              <button className="primary-button checkout-button" disabled={busy || cart.length === 0 || !canPlaceOrder}>
+                {busy ? "Placing order..." : "Save address and place order"}
+              </button>
+            </form>
+          )}
+          {!addingAddress && (
+            <form onSubmit={submitOrder}>
+              {message && <p className="checkout-error" role="alert">{message}</p>}
+              <p className="checkout-payment-note">Cash on delivery. Online payment is not available in this checkout yet.</p>
+              <button className="primary-button checkout-button" disabled={busy || cart.length === 0 || !canPlaceOrder}>
+                {busy ? "Placing order..." : "Place cash-on-delivery order"}
+              </button>
+            </form>
+          )}
+        </>
+      )}
+      <button className="checkout-text-button" onClick={onBack}>Back to basket</button>
+    </div>
+  );
+}

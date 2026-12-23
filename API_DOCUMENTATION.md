@@ -1,0 +1,74 @@
+# API Documentation
+
+Base path: `/api/v1`. Interactive OpenAPI is available at `/docs` while the backend is running.
+
+## `GET /health`
+
+Returns `{"status":"ok"}`.
+
+## `GET /api/v1/categories`
+
+Returns active categories ordered by sort order and name, including image URL and alt text. Categories without approved imagery use clearly identified placeholders.
+
+## `GET /api/v1/subcategories`
+
+Returns active subcategories which have active products. Optional `category` filters by category slug. Each item includes its category ID, slug, image URL and alt text.
+
+## `GET /api/v1/products`
+
+Query parameters: `q` (optional search), `category` (category slug), `subcategory`, `min_price_paise`, `max_price_paise`, `in_stock`, `limit` (1–100, default 24), and `offset` (default 0). Returns `items` and `total`; only active products in active categories are included. Each item includes its `subcategory`, `variation_group`, active SKU `unit_label`, configured price, and available inventory. Active SKUs sharing a `variation_group` are selectable product/package options; the cart continues to reference the selected SKU's product ID.
+
+## `GET /api/v1/products/{slug}`
+
+Returns an active product with category/subcategory image metadata, its ordered gallery and active product/package variations in the same variation group.
+
+## `GET /api/v1/serviceability/{pincode}`
+
+Accepts a six-digit PIN code. Optional `subtotal_paise` (non-negative, default `0`) calculates the delivery fee using the configured free-delivery threshold. The response includes serviceability, locality, city/state, delivery fee, minimum order, free-delivery threshold and estimated delivery time. Unknown and inactive PIN codes are not serviceable; invalid formats return HTTP 422.
+
+## Authentication
+
+- `POST /api/v1/auth/register` creates a customer account from a name, email and password, and returns a bearer token.
+- `POST /api/v1/auth/login` authenticates with email and password and returns a bearer token.
+- `GET /api/v1/auth/me` returns the authenticated profile.
+- `GET` and `POST /api/v1/auth/addresses` list and create the current customer's addresses; `DELETE /api/v1/auth/addresses/{address_id}` removes an owned address.
+
+Customer accounts use email/password. A phone number is collected as delivery contact information on the address, not as a login credential. Admin and delivery portal authentication also remains email/password.
+
+Send authenticated requests with `Authorization: Bearer <access_token>`.
+
+## Cart and checkout
+
+- `GET /api/v1/cart` returns the authenticated customer's server-side cart.
+- `PUT /api/v1/cart/items/{product_id}` sets a cart-line quantity; `DELETE` on the same path removes it.
+- `POST /api/v1/checkout` validates the customer-owned delivery address, active service area, minimum order, product availability and inventory. It calculates delivery charges and the final total from database values, snapshots delivery details on the order, then clears the cart. The storefront currently offers cash on delivery.
+- `GET /api/v1/orders` and `GET /api/v1/orders/{order_id}` return the current customer's orders. `POST /api/v1/orders/{order_id}/cancel` cancels eligible unpaid orders.
+- `GET /api/v1/orders/{order_id}/timeline` returns status history for an order owned by the authenticated customer; other users receive 404.
+- Online-payment orders cannot be cancelled while the provider outcome is unresolved; refunds and reconciliation are not yet implemented.
+
+`payment_method` supports `cod` and `razorpay` in the API. `POST /api/v1/payments/verify` checks the browser signature and then confirms the payment is captured for the expected provider order, amount and INR currency. The signed webhook endpoint records supported payment events and deduplicates replayed event IDs. Both routes require server-side credentials. Provider-backed test-mode verification, refunds and reconciliation remain outstanding.
+
+## Operations
+
+Admin and staff routes are under `/api/v1/admin`; delivery-partner routes are under `/api/v1/delivery`. These endpoints require role-appropriate bearer authentication. See the interactive OpenAPI specification for request and response schemas.
+
+- `GET /api/v1/admin/products` lists active and inactive SKUs (admins and staff).
+- `POST /api/v1/admin/products` and `PATCH /api/v1/admin/products/{product_id}` create or update an SKU (admin-only), including category, subcategory, variation group, unit/package, price in paise, primary image URL, display order and enabled state. An enabled SKU requires a positive configured price.
+- `GET /api/v1/admin/categories` and `GET /api/v1/admin/subcategories` list category and subcategory records, including inactive records. Subcategories can be filtered with `category_id`.
+- `GET /api/v1/admin/products/{product_id}/images` lists the SKU gallery.
+- `POST /api/v1/admin/products/{product_id}/images` adds a URL-based gallery image; `set_primary=true` immediately updates the SKU primary image.
+- `PATCH /api/v1/admin/products/{product_id}/images/{image_id}` replaces or reorders a gallery image.
+- `DELETE /api/v1/admin/products/{product_id}/images/{image_id}` removes a gallery image and falls back to another image or an empty primary URL.
+- `POST /api/v1/admin/products/{product_id}/images/upload` accepts one multipart `file` plus alt text, display order and primary-image flags. It allows JPEG, PNG and WebP only, limits uploads to 10 MB, stores files under `MEDIA_DIR/products`, and serves them at `/media/products/...`.
+- `POST /api/v1/admin/categories` and `PATCH /api/v1/admin/categories/{category_id}` create or update category details and image metadata. `POST /api/v1/admin/categories/{category_id}/image/upload` uploads a JPEG, PNG or WebP image (maximum 10 MB) to local media storage.
+- `POST /api/v1/admin/subcategories` and `PATCH /api/v1/admin/subcategories/{subcategory_id}` create or update subcategories and image metadata. `POST /api/v1/admin/subcategories/{subcategory_id}/image/upload` uploads an image using the same formats and size limit.
+
+Category and subcategory upload URLs are served under `/media/categories/...` and `/media/subcategories/...`, respectively. Uploaded files are stored locally; production object storage and CDN delivery are not configured.
+
+Delivery-area administration:
+
+- `GET /api/v1/admin/pincodes` is available to admins and staff. Optional `q` searches PIN code, area and city; `is_serviceable` filters active/inactive areas; `limit` (1–100, default 50) and `offset` paginate results.
+- `PUT /api/v1/admin/pincodes/{pincode}` is admin-only and creates or fully updates a delivery area, including city/state, serviceability, delivery fee, minimum order, free-delivery threshold and estimated delivery time. The path PIN must match the request body.
+- `DELETE /api/v1/admin/pincodes/{pincode}` is admin-only. Areas with order history cannot be deleted; deactivate them instead.
+
+The backend exposes these endpoints. PostgreSQL integration, payment lifecycle validation and complete admin/delivery user interfaces remain outstanding.

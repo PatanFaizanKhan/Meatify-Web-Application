@@ -1,0 +1,67 @@
+These photos are downloaded copies of Pexels stock photos and are used under the Pexels License:
+https://www.pexels.com/license/
+
+chicken-pieces.jpg
+  https://www.pexels.com/photo/raw-meat-on-a-frying-pan-23359724/
+  Shown as representative raw chicken pieces.
+
+chicken-breast.jpg
+  https://www.pexels.com/photo/fresh-raw-chicken-meat-with-rosemary-toppings-on-white-surface-5769376/
+  Shown for boneless chicken and the chicken category.
+
+chicken-drumsticks.jpg
+  https://www.pexels.com/photo/raw-chicken-legs-with-seasonings-7140318/
+  Shown for special chicken cuts.
+
+pomfret.png
+  https://www.pexels.com/photo/a-fish-on-a-cutting-board-with-vegetables-lying-around-18907099/
+  Shown for the fish and seafood categories.
+
+prawns.jpg
+  https://www.pexels.com/photo/close-up-of-pile-of-freshly-caught-prawns-5273798/
+  Shown for the prawns subcategory.
+
+crab.jpg
+  https://www.pexels.com/photo/close-up-view-of-crabs-on-table-10432614/
+  Shown for other seafood.
+
+white-eggs.jpg
+  https://www.pexels.com/photo/a-tray-of-white-eggs-on-white-table-6845644/
+  Shown for classic white eggs.
+
+country-eggs-nest.jpg
+  https://www.pexels.com/photo/organic-eggs-in-a-straw-nest-on-a-wooden-table-6898047/
+  Representative farm/country egg imagery.
+
+brown-eggs.jpg
+  https://www.pexels.com/photo/raw-eggs-placed-in-carton-box-on-marble-table-6294438/
+  Shown for brown eggs.
+
+chicken-mince.jpg
+  https://www.pexels.com/photo/7225725/
+  Raw mince; species is not identified by the source. Used only to represent the keema cut.
+
+mutton-mince.jpg
+  https://www.pexels.com/photo/7489008/
+  Raw ground meat; species is not identified by the source. Used only to represent the keema cut.
+
+rohu-steaks.jpg
+  https://www.pexels.com/photo/38220999/
+  Raw fish steaks; species is not identified by the source. Used only to represent the steak cut.
+
+seer-fish-steaks.jpg
+  https://www.pexels.com/photo/38220996/
+  Raw fish steaks; species is not identified by the source. Used only to represent the steak cut.
+
+peeled-prawns.jpg
+  https://www.pexels.com/photo/21771250/
+  Raw peeled shrimp. Shown for peeled/deveined prawns.
+
+pomfret-curry-cut.jpg
+  https://www.pexels.com/photo/31303002/
+  Raw silver pomfret slices on a platter; illustrative rather than an exact curry-cut arrangement.
+
+Important accuracy notes
+  Lamb imagery was excluded because the project sells goat mutton and the photo source did not verify goat meat. The mutton category and cut subcategories use a placeholder until verified goat photos are available.
+  Special Chicken Cuts and the mixed Fish subcategory use placeholders because their products need different photos.
+  Chicken Lollipop and the goat-specific Mutton Curry Cut/Boneless Mutton Cubes do not have verified matching raw photos, so those product cards use category placeholders instead of unrelated images.

@@ -1,0 +1,190 @@
+def register_customer(client):
+    response = client.post(
+        "/api/v1/auth/register",
+        json={
+            "email": "cook@example.com",
+            "password": "CorrectHorseBattery9!",
+            "full_name": "A Home Cook",
+        },
+    )
+    assert response.status_code == 201
+    return response.json()["access_token"]
+
+def test_registration_login_and_protected_profile(client):
+    assert client.get("/api/v1/auth/me").status_code == 401
+    token = register_customer(client)
+    headers = {"Authorization": f"Bearer {token}"}
+
+    profile = client.get("/api/v1/auth/me", headers=headers)
+    assert profile.status_code == 200
+    assert profile.json()["email"] == "cook@example.com"
+    assert profile.json()["phone"] is None
+    assert "password_hash" not in profile.json()
+
+    login = client.post(
+        "/api/v1/auth/login",
+        json={"email": "COOK@example.com", "password": "CorrectHorseBattery9!"},
+    )
+    assert login.status_code == 200
+    assert client.post(
+        "/api/v1/auth/login",
+        json={"email": "cook@example.com", "password": "wrong-password"},
+    ).status_code == 401
+
+
+def test_checkout_uses_server_prices_and_updates_inventory(client):
+    token = register_customer(client)
+    headers = {"Authorization": f"Bearer {token}"}
+    address = client.post(
+        "/api/v1/auth/addresses",
+        headers=headers,
+        json={
+            "label": "Home",
+            "recipient_name": "A Home Cook",
+            "phone": "+919876543210",
+            "line1": "12 Example Road",
+            "pincode": "560038",
+        },
+    )
+    assert address.status_code == 201
+    address_id = address.json()["id"]
+
+    cart = client.put(
+        "/api/v1/cart/items/1",
+        headers=headers,
+        json={"quantity": 2},
+    )
+    assert cart.status_code == 200
+    assert cart.json()["subtotal_paise"] == 57800
+
+    checkout = client.post(
+        "/api/v1/checkout",
+        headers=headers,
+        json={
+            "address_id": address_id,
+            "pincode": "560038",
+            "payment_method": "cod",
+            "delivery_slot": "Tomorrow morning",
+        },
+    )
+    assert checkout.status_code == 201, checkout.text
+    body = checkout.json()["order"]
+    assert body["total_paise"] == 57800
+    assert body["delivery_fee_paise"] == 0
+    assert body["items"][0]["product_name"] == "Chicken Curry Cut"
+    assert body["payment_status"] == "pending"
+    assert body["delivery_recipient_name"] == "A Home Cook"
+    assert body["delivery_phone"] == "+919876543210"
+    assert body["delivery_line1"] == "12 Example Road"
+    assert body["delivery_area_snapshot"] == "Indiranagar"
+    assert body["estimated_delivery_minutes"] == 90
+    assert client.get("/api/v1/cart", headers=headers).json()["items"] == []
+
+    inventory = client.get("/api/v1/admin/inventory", headers=headers)
+    assert inventory.status_code == 403
+
+
+def test_checkout_rejects_non_serviceable_location(client):
+    token = register_customer(client)
+    headers = {"Authorization": f"Bearer {token}"}
+    address = client.post(
+        "/api/v1/auth/addresses",
+        headers=headers,
+        json={
+            "recipient_name": "A Home Cook",
+            "phone": "+919876543210",
+            "line1": "12 Example Road",
+            "pincode": "560038",
+        },
+    ).json()
+    client.put("/api/v1/cart/items/1", headers=headers, json={"quantity": 2})
+    response = client.post(
+        "/api/v1/checkout",
+        headers=headers,
+        json={
+            "address_id": address["id"],
+            "pincode": "999999",
+            "payment_method": "cod",
+        },
+    )
+    assert response.status_code == 422
+    assert client.get("/api/v1/cart", headers=headers).json()["subtotal_paise"] == 57800
+
+
+def test_checkout_rejects_inactive_area_and_below_minimum(client):
+    token = register_customer(client)
+    headers = {"Authorization": f"Bearer {token}"}
+    inactive_address = client.post(
+        "/api/v1/auth/addresses",
+        headers=headers,
+        json={
+            "recipient_name": "A Home Cook",
+            "phone": "+919876543210",
+            "line1": "12 Example Road",
+            "pincode": "560999",
+        },
+    ).json()
+    client.put("/api/v1/cart/items/1", headers=headers, json={"quantity": 1})
+    inactive_checkout = client.post(
+        "/api/v1/checkout",
+        headers=headers,
+        json={
+            "address_id": inactive_address["id"],
+            "pincode": "560999",
+            "payment_method": "cod",
+        },
+    )
+    assert inactive_checkout.status_code == 422
+    assert client.get("/api/v1/cart", headers=headers).json()["subtotal_paise"] == 28900
+
+    active_address = client.post(
+        "/api/v1/auth/addresses",
+        headers=headers,
+        json={
+            "recipient_name": "A Home Cook",
+            "phone": "+919876543210",
+            "line1": "12 Example Road",
+            "pincode": "560038",
+        },
+    ).json()
+    below_minimum = client.post(
+        "/api/v1/checkout",
+        headers=headers,
+        json={
+            "address_id": active_address["id"],
+            "pincode": "560038",
+            "payment_method": "cod",
+        },
+    )
+    assert below_minimum.status_code == 422
+    assert client.get("/api/v1/cart", headers=headers).json()["subtotal_paise"] == 28900
+
+
+def test_checkout_uses_delivery_phone_without_account_phone(client):
+    token = register_customer(client)
+    headers = {"Authorization": f"Bearer {token}"}
+    address = client.post(
+        "/api/v1/auth/addresses",
+        headers=headers,
+        json={
+            "recipient_name": "A Home Cook",
+            "phone": "+919876543210",
+            "line1": "12 Example Road",
+            "pincode": "560038",
+        },
+    ).json()
+    client.put("/api/v1/cart/items/1", headers=headers, json={"quantity": 2})
+
+    response = client.post(
+        "/api/v1/checkout",
+        headers=headers,
+        json={
+            "address_id": address["id"],
+            "pincode": "560038",
+            "payment_method": "cod",
+        },
+    )
+
+    assert response.status_code == 201
+    assert response.json()["order"]["delivery_phone"] == "+919876543210"
+    assert client.get("/api/v1/auth/me", headers=headers).json()["phone"] is None

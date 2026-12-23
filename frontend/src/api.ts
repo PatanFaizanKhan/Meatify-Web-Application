@@ -1,0 +1,350 @@
+import axios from "axios";
+import type {
+  Address,
+  AddressWrite,
+  AdminDashboard,
+  AdminPincode,
+  AuthSession,
+  Category,
+  CustomerRecord,
+  DeliveryAssignment,
+  InventoryRecord,
+  Order,
+  OrderTimelineEntry,
+  ProductList,
+  Product,
+  ProductWrite,
+  ProductDetail,
+  ProductImage,
+  Serviceability,
+  Subcategory,
+} from "./types";
+
+export const api = axios.create({
+  baseURL: import.meta.env.VITE_API_BASE_URL || "",
+  timeout: 10000,
+});
+
+api.interceptors.request.use((config) => {
+  const token = sessionStorage.getItem("meatify-access-token");
+  if (token) config.headers.Authorization = `Bearer ${token}`;
+  return config;
+});
+
+export async function fetchCategories(): Promise<Category[]> {
+  const { data } = await api.get<Category[]>("/api/v1/categories");
+  return data;
+}
+
+export async function fetchSubcategories(category?: string): Promise<Subcategory[]> {
+  const { data } = await api.get<Subcategory[]>("/api/v1/subcategories", {
+    params: { category: category || undefined },
+  });
+  return data;
+}
+
+export async function fetchAdminSubcategories(categoryId?: number): Promise<Subcategory[]> {
+  const { data } = await api.get<Subcategory[]>("/api/v1/admin/subcategories", {
+    params: { category_id: categoryId },
+  });
+  return data;
+}
+
+export interface CategoryWrite {
+  name: string;
+  slug: string;
+  description: string;
+  image_url: string;
+  image_alt: string;
+  sort_order: number;
+  is_active: boolean;
+}
+
+export interface SubcategoryWrite {
+  category_id: number;
+  name: string;
+  slug: string;
+  image_url: string;
+  image_alt: string;
+  sort_order: number;
+  is_active: boolean;
+}
+
+export async function saveAdminCategory(payload: CategoryWrite, categoryId?: number): Promise<Category> {
+  const { data } = categoryId
+    ? await api.patch<Category>(`/api/v1/admin/categories/${categoryId}`, payload)
+    : await api.post<Category>("/api/v1/admin/categories", payload);
+  return data;
+}
+
+export async function saveAdminSubcategory(
+  payload: SubcategoryWrite,
+  subcategoryId?: number,
+): Promise<Subcategory> {
+  const { data } = subcategoryId
+    ? await api.patch<Subcategory>(`/api/v1/admin/subcategories/${subcategoryId}`, payload)
+    : await api.post<Subcategory>("/api/v1/admin/subcategories", payload);
+  return data;
+}
+
+async function uploadMediaImage(url: string, file: File, altText: string): Promise<void> {
+  const form = new FormData();
+  form.append("file", file);
+  form.append("image_alt", altText);
+  await api.post(url, form);
+}
+
+export async function uploadAdminCategoryImage(categoryId: number, file: File, altText: string): Promise<void> {
+  await uploadMediaImage(`/api/v1/admin/categories/${categoryId}/image/upload`, file, altText);
+}
+
+export async function uploadAdminSubcategoryImage(subcategoryId: number, file: File, altText: string): Promise<void> {
+  await uploadMediaImage(`/api/v1/admin/subcategories/${subcategoryId}/image/upload`, file, altText);
+}
+
+export async function fetchProductDetail(slug: string): Promise<ProductDetail> {
+  const { data } = await api.get<ProductDetail>(`/api/v1/products/${slug}`);
+  return data;
+}
+
+export async function fetchAdminCategories(): Promise<Category[]> {
+  const { data } = await api.get<Category[]>("/api/v1/admin/categories");
+  return data;
+}
+
+export async function fetchProducts(params: {
+  q?: string;
+  category?: string;
+  subcategory?: string;
+  min_price_paise?: number;
+  max_price_paise?: number;
+  in_stock?: boolean;
+  limit?: number;
+  offset?: number;
+}): Promise<ProductList> {
+  const { data } = await api.get<ProductList>("/api/v1/products", { params });
+  return data;
+}
+
+export async function fetchAdminProducts(): Promise<Product[]> {
+  const { data } = await api.get<Product[]>("/api/v1/admin/products", {
+    params: { limit: 500 },
+  });
+  return data;
+}
+
+export async function saveAdminProduct(
+  payload: ProductWrite,
+  productId?: number,
+): Promise<Product> {
+  const { data } = productId
+    ? await api.patch<Product>(`/api/v1/admin/products/${productId}`, payload)
+    : await api.post<Product>("/api/v1/admin/products", payload);
+  return data;
+}
+
+export async function fetchAdminProductImages(productId: number): Promise<ProductImage[]> {
+  const { data } = await api.get<ProductImage[]>(`/api/v1/admin/products/${productId}/images`);
+  return data;
+}
+
+export async function saveAdminProductImage(
+  productId: number,
+  payload: { image_url: string; alt_text: string; sort_order: number; set_primary: boolean },
+  imageId?: number,
+): Promise<ProductImage> {
+  const { data } = imageId
+    ? await api.patch<ProductImage>(
+        `/api/v1/admin/products/${productId}/images/${imageId}`,
+        payload,
+      )
+    : await api.post<ProductImage>(
+        `/api/v1/admin/products/${productId}/images`,
+        payload,
+      );
+  return data;
+}
+
+export async function deleteAdminProductImage(productId: number, imageId: number): Promise<void> {
+  await api.delete(`/api/v1/admin/products/${productId}/images/${imageId}`);
+}
+
+export async function uploadAdminProductImage(
+  productId: number,
+  file: File,
+  payload: { alt_text: string; sort_order: number; set_primary: boolean },
+): Promise<ProductImage> {
+  const form = new FormData();
+  form.append("file", file);
+  form.append("alt_text", payload.alt_text);
+  form.append("sort_order", String(payload.sort_order));
+  form.append("set_primary", String(payload.set_primary));
+  const { data } = await api.post<ProductImage>(
+    `/api/v1/admin/products/${productId}/images/upload`,
+    form,
+  );
+  return data;
+}
+
+export async function searchServiceAreas(
+  q?: string,
+  subtotalPaise = 0,
+): Promise<Serviceability[]> {
+  const { data } = await api.get<Serviceability[]>("/api/v1/serviceability", {
+    params: { q: q?.trim() || undefined, subtotal_paise: subtotalPaise },
+  });
+  return data;
+}
+
+export async function checkServiceability(
+  pincode: string,
+  subtotalPaise = 0,
+): Promise<Serviceability> {
+  const { data } = await api.get<Serviceability>(`/api/v1/serviceability/${pincode}`, {
+    params: { subtotal_paise: subtotalPaise },
+  });
+  return data;
+}
+
+export async function registerCustomer(payload: {
+  email: string;
+  password: string;
+  full_name: string;
+}): Promise<AuthSession> {
+  const { data } = await api.post<AuthSession>("/api/v1/auth/register", payload);
+  return data;
+}
+
+export async function loginCustomer(payload: {
+  email: string;
+  password: string;
+}): Promise<AuthSession> {
+  const { data } = await api.post<AuthSession>("/api/v1/auth/login", payload);
+  return data;
+}
+
+export async function fetchAddresses(): Promise<Address[]> {
+  const { data } = await api.get<Address[]>("/api/v1/auth/addresses");
+  return data;
+}
+
+export async function createAddress(payload: AddressWrite): Promise<Address> {
+  const { data } = await api.post<Address>("/api/v1/auth/addresses", payload);
+  return data;
+}
+
+export async function setCartItem(productId: number, quantity: number): Promise<void> {
+  await api.put(`/api/v1/cart/items/${productId}`, { quantity });
+}
+
+export async function placeCashOrder(payload: {
+  address_id: number;
+  pincode: string;
+}): Promise<Order> {
+  const { data } = await api.post<{ order: Order }>("/api/v1/checkout", {
+    ...payload,
+    payment_method: "cod",
+  });
+  return data.order;
+}
+
+export async function fetchOrders(): Promise<Order[]> {
+  const { data } = await api.get<Order[]>("/api/v1/orders");
+  return data;
+}
+
+export async function fetchOrderTimeline(orderId: number): Promise<OrderTimelineEntry[]> {
+  const { data } = await api.get<OrderTimelineEntry[]>(`/api/v1/orders/${orderId}/timeline`);
+  return data;
+}
+
+export async function cancelOrder(orderId: number): Promise<Order> {
+  const { data } = await api.post<Order>(`/api/v1/orders/${orderId}/cancel`);
+  return data;
+}
+
+export async function fetchAdminDashboard(): Promise<AdminDashboard> {
+  const { data } = await api.get<AdminDashboard>("/api/v1/admin/dashboard");
+  return data;
+}
+
+export async function fetchAdminOrders(): Promise<Order[]> {
+  const { data } = await api.get<Order[]>("/api/v1/admin/orders");
+  return data;
+}
+
+export async function setAdminOrderStatus(
+  orderId: number,
+  status: string,
+  note = "",
+): Promise<Order> {
+  const { data } = await api.patch<Order>(`/api/v1/admin/orders/${orderId}/status`, {
+    status,
+    note,
+  });
+  return data;
+}
+
+export async function fetchAdminPincodes(): Promise<AdminPincode[]> {
+  const { data } = await api.get<AdminPincode[]>("/api/v1/admin/pincodes");
+  return data;
+}
+
+export async function saveAdminPincode(payload: AdminPincode): Promise<AdminPincode> {
+  const { data } = await api.put<AdminPincode>(
+    `/api/v1/admin/pincodes/${payload.pincode}`,
+    payload,
+  );
+  return data;
+}
+
+export async function deleteAdminPincode(pincode: string): Promise<void> {
+  await api.delete(`/api/v1/admin/pincodes/${pincode}`);
+}
+
+export async function fetchAdminInventory(): Promise<InventoryRecord[]> {
+  const { data } = await api.get<InventoryRecord[]>("/api/v1/admin/inventory");
+  return data;
+}
+
+export async function adjustInventory(
+  productId: number,
+  quantityDelta: number,
+  reason: string,
+): Promise<InventoryRecord> {
+  const { data } = await api.post<InventoryRecord>(
+    `/api/v1/admin/inventory/${productId}/adjust`,
+    { quantity_delta: quantityDelta, reason },
+  );
+  return data;
+}
+
+export async function fetchAdminCustomers(): Promise<CustomerRecord[]> {
+  const { data } = await api.get<CustomerRecord[]>("/api/v1/admin/customers");
+  return data;
+}
+
+export async function assignDelivery(orderId: number, partnerUserId: number): Promise<DeliveryAssignment> {
+  const { data } = await api.post<DeliveryAssignment>(
+    `/api/v1/admin/orders/${orderId}/assign-delivery`,
+    { partner_user_id: partnerUserId },
+  );
+  return data;
+}
+
+export async function fetchDeliveryAssignments(): Promise<DeliveryAssignment[]> {
+  const { data } = await api.get<DeliveryAssignment[]>("/api/v1/delivery/assignments");
+  return data;
+}
+
+export async function updateDeliveryStatus(
+  deliveryId: number,
+  status: "out_for_delivery" | "delivered",
+  note = "",
+): Promise<DeliveryAssignment> {
+  const { data } = await api.patch<DeliveryAssignment>(
+    `/api/v1/delivery/assignments/${deliveryId}/status`,
+    { status, note },
+  );
+  return data;
+}

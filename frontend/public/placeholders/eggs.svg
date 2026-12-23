@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 420">
+  <rect width="640" height="420" fill="#f4efdf"/>
+  <circle cx="320" cy="170" r="68" fill="#fffaf2" stroke="#b6a879" stroke-width="3"/>
+  <ellipse cx="296" cy="173" rx="17" ry="25" fill="#fff" stroke="#d4c9ad" stroke-width="2"/>
+  <ellipse cx="328" cy="165" rx="17" ry="25" fill="#fff" stroke="#d4c9ad" stroke-width="2"/>
+  <ellipse cx="344" cy="190" rx="17" ry="25" fill="#fff" stroke="#d4c9ad" stroke-width="2"/>
+  <text x="320" y="292" text-anchor="middle" fill="#746843" font-family="Arial,sans-serif" font-size="24" letter-spacing="3">FRESH EGGS</text>
+  <text x="320" y="326" text-anchor="middle" fill="#928a73" font-family="Arial,sans-serif" font-size="15">Product image coming soon</text>
+</svg>
