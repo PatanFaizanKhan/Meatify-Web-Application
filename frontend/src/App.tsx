@@ -47,8 +47,12 @@ const PRODUCT_PLACEHOLDERS: Record<string, string> = {
 const placeholderFor = (slug: string) =>
   PRODUCT_PLACEHOLDERS[slug] ?? "/product-placeholder.svg";
 const PRODUCT_IMAGE_ALT_TEXTS: Record<string, string> = {
+  "/product-images/chicken-lollipop.jpg": "Raw chicken pieces on skewers; illustrative lollipop-cut photo",
   "/product-images/chicken-mince.jpg": "Raw mince; species not verified by the photo source",
+  "/product-images/mutton-boneless.jpg": "Raw mixed meat slices; mutton species not verified by the photo source",
+  "/product-images/mutton-liver.jpg": "Raw liver at a butcher display; species not verified by the photo source",
   "/product-images/mutton-mince.jpg": "Raw ground meat; species not verified by the photo source",
+  "/product-images/mutton-chops.jpg": "Fresh raw lamb chops",
   "/product-images/rohu-steaks.jpg": "Raw fish steaks; species not verified by the photo source",
   "/product-images/seer-fish-steaks.jpg": "Raw fish steaks; species not verified by the photo source",
   "/product-images/pomfret-curry-cut.jpg": "Raw silver pomfret slices; illustrative curry-cut photo",

@@ -1,9 +1,15 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BrowserRouter } from "react-router-dom";
 import App from "./App";
-import { checkServiceability, fetchCategories, fetchProducts, searchServiceAreas } from "./api";
+import {
+  checkServiceability,
+  fetchCategories,
+  fetchProducts,
+  fetchSubcategories,
+  searchServiceAreas,
+} from "./api";
 import { clearSession, saveSession } from "./session";
 import type { Category, Product, Serviceability } from "./types";
 
@@ -79,6 +85,27 @@ function renderApp() {
 }
 
 describe("customer storefront", () => {
+  beforeEach(() => {
+    vi.mocked(fetchCategories).mockResolvedValue([chicken]);
+    vi.mocked(fetchSubcategories).mockResolvedValue([{
+      id: 1,
+      category_id: chicken.id,
+      name: "Curry Cuts",
+      slug: "curry-cuts",
+      image_url: "/placeholders/chicken.svg",
+      image_alt: "placeholder",
+      sort_order: 1,
+      is_active: true,
+    }]);
+    vi.mocked(fetchProducts).mockImplementation(async ({ q = "" }) => {
+      const matches = product.name.toLowerCase().includes(q.toLowerCase());
+      return {
+        items: matches ? [product] : [],
+        total: matches ? 1 : 0,
+      };
+    });
+  });
+
   afterEach(() => {
     cleanup();
     localStorage.clear();

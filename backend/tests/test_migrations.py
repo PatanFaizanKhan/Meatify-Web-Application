@@ -76,6 +76,9 @@ def test_fresh_migration_and_rollback(tmp_path):
     product_columns = {column["name"] for column in inspector.get_columns("products")}
     assert {"subcategory", "variation_group"}.issubset(product_columns)
     assert "subcategory_id" in product_columns
+    assert "must_change_password" in {
+        column["name"] for column in inspector.get_columns("users")
+    }
     with inspection_engine.connect() as connection:
         assert connection.scalar(text("SELECT product_id FROM inventory WHERE id = 1")) == 1
         assert connection.scalar(text("SELECT subcategory_id FROM products WHERE id = 1")) is not None
@@ -121,6 +124,9 @@ def test_email_auth_migration_removes_otp_schema_without_losing_users(tmp_path):
     }
     with engine.connect() as connection:
         assert connection.scalar(text("SELECT email FROM users")) == "customer@example.com"
+        assert connection.scalar(
+            text("SELECT must_change_password FROM users WHERE email = 'customer@example.com'")
+        ) in (False, 0)
 
     command.downgrade(config, "0004_phone_otp_auth")
     inspector = inspect(engine)

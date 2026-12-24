@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { isAxiosError } from "axios";
-import { loginCustomer } from "./api";
+import { changeCustomerPassword, loginCustomer } from "./api";
 import { saveSession } from "./session";
 import type { User } from "./types";
 
@@ -13,6 +13,9 @@ interface Props {
 export default function PortalLogin({ title, allowedRoles, onAuthenticated }: Props) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [temporarySession, setTemporarySession] = useState<Awaited<ReturnType<typeof loginCustomer>> | null>(null);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -24,6 +27,10 @@ export default function PortalLogin({ title, allowedRoles, onAuthenticated }: Pr
       const session = await loginCustomer({ email, password });
       if (!allowedRoles.includes(session.user.role)) {
         setMessage("This account does not have permission to access this portal.");
+        return;
+      }
+      if (session.user.must_change_password) {
+        setTemporarySession(session);
         return;
       }
       saveSession(session);
@@ -39,17 +46,54 @@ export default function PortalLogin({ title, allowedRoles, onAuthenticated }: Pr
     }
   }
 
+  async function changeTemporaryPassword(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (newPassword !== confirmPassword) {
+      setMessage("The new passwords do not match.");
+      return;
+    }
+    if (!temporarySession) return;
+    setBusy(true);
+    setMessage("");
+    try {
+      const session = await changeCustomerPassword({
+        current_password: password,
+        new_password: newPassword,
+      });
+      saveSession(session);
+      onAuthenticated(session.user);
+    } catch (error) {
+      setMessage(
+        isAxiosError<{ detail?: string }>(error) && error.response?.data.detail
+          ? error.response.data.detail
+          : "Password change failed. Check your connection and try again.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <section className="portal-login">
       <span className="eyebrow">MEATIFY SECURE ACCESS</span>
-      <h1>{title}</h1>
-      <p>Sign in with your MEATIFY account to continue.</p>
-      <form onSubmit={submit}>
-        <label>Email<input type="email" autoComplete="username" value={email} onChange={(event) => setEmail(event.target.value)} required /></label>
-        <label>Password<input type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} required /></label>
-        {message && <p className="portal-error" role="alert">{message}</p>}
-        <button className="primary-button" disabled={busy}>{busy ? "Signing in..." : "Sign in"}</button>
-      </form>
+      <h1>{temporarySession ? "Set a new password" : title}</h1>
+      <p>{temporarySession ? "Choose a new password before using this portal." : "Sign in with your MEATIFY account to continue."}</p>
+      {temporarySession ? (
+        <form onSubmit={changeTemporaryPassword}>
+          <label>New password<input type="password" autoComplete="new-password" minLength={8} value={newPassword} onChange={(event) => setNewPassword(event.target.value)} required /></label>
+          <label>Confirm new password<input type="password" autoComplete="new-password" minLength={8} value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} required /></label>
+          <small>Use at least 8 characters, including an uppercase letter, a number, and a symbol.</small>
+          {message && <p className="portal-error" role="alert">{message}</p>}
+          <button className="primary-button" disabled={busy}>{busy ? "Updating password..." : "Change password"}</button>
+        </form>
+      ) : (
+        <form onSubmit={submit}>
+          <label>Email<input type="email" autoComplete="username" value={email} onChange={(event) => setEmail(event.target.value)} required /></label>
+          <label>Password<input type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} required /></label>
+          {message && <p className="portal-error" role="alert">{message}</p>}
+          <button className="primary-button" disabled={busy}>{busy ? "Signing in..." : "Sign in"}</button>
+        </form>
+      )}
       <a className="portal-return" href="/">Return to shop</a>
     </section>
   );

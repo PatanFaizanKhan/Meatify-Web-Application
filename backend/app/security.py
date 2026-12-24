@@ -41,6 +41,7 @@ def create_access_token(user: User) -> str:
         {
             "sub": str(user.id),
             "role": user.role,
+            "password_change_only": user.must_change_password,
             "iat": now,
             "exp": now + timedelta(minutes=get_settings().jwt_expiry_minutes),
         },
@@ -53,6 +54,17 @@ def get_current_user(
     token: Annotated[str, Depends(oauth2_scheme)],
     db: Annotated[Session, Depends(get_db)],
 ) -> User:
+    return _get_authenticated_user(token, db, allow_password_change=False)
+
+
+def get_password_change_user(
+    token: Annotated[str, Depends(oauth2_scheme)],
+    db: Annotated[Session, Depends(get_db)],
+) -> User:
+    return _get_authenticated_user(token, db, allow_password_change=True)
+
+
+def _get_authenticated_user(token: str, db: Session, *, allow_password_change: bool) -> User:
     unauthorized = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
         detail="Invalid or expired access token",
@@ -67,6 +79,14 @@ def get_current_user(
     user = db.scalar(select(User).where(User.id == user_id, User.is_active.is_(True)))
     if user is None:
         raise unauthorized
+    if (
+        (user.must_change_password or payload.get("password_change_only") is True)
+        and not allow_password_change
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Change your temporary password before continuing",
+        )
     return user
 
 

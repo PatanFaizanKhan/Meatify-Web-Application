@@ -24,7 +24,7 @@ export default function DeliveryPortal() {
     enabled: isDelivery,
   });
   const updateStatus = useMutation({
-    mutationFn: ({ id, status, note }: { id: number; status: "out_for_delivery" | "delivered"; note: string }) =>
+    mutationFn: ({ id, status, note }: { id: number; status: "accepted" | "out_for_delivery" | "delivered"; note: string }) =>
       updateDeliveryStatus(id, status, note),
     onSuccess: (_, variables) => {
       setNotes((current) => ({ ...current, [variables.id]: "" }));
@@ -100,12 +100,22 @@ export default function DeliveryPortal() {
                 </label>
               )}
               <div className="portal-row-actions">
-                {(assignment.status === "assigned" || assignment.status === "ready_for_pickup") && (
+                {assignment.status === "assigned" && (
+                  <button
+                    className="primary-button"
+                    disabled={updateStatus.isPending}
+                    onClick={() => updateStatus.mutate({ id: assignment.id, status: "accepted", note: notes[assignment.id] || "" })}
+                  >Accept delivery</button>
+                )}
+                {(assignment.status === "accepted" || assignment.status === "ready_for_pickup") && (
                   <button
                     className="primary-button"
                     disabled={updateStatus.isPending || assignment.order.status !== "ready_for_pickup"}
                     onClick={() => updateStatus.mutate({ id: assignment.id, status: "out_for_delivery", note: notes[assignment.id] || "" })}
                   >Mark out for delivery</button>
+                )}
+                {assignment.status === "accepted" && assignment.order.status !== "ready_for_pickup" && (
+                  <span className="portal-status-note">Accepted — waiting for order pickup readiness</span>
                 )}
                 {assignment.status === "out_for_delivery" && (
                   <button

@@ -3,7 +3,7 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from app.database import Base
-from app.models import Category, Product, Subcategory
+from app.models import Category, Product, ProductImage, Subcategory, User
 import app.seed as seed_module
 
 
@@ -73,7 +73,7 @@ def test_seed_creates_unique_subcategories_and_only_maps_available_cut_photos(mo
             products_by_slug = {item.slug: item for item in products}
             assert products_by_slug["chicken-curry-cut"].image_url == "/product-images/chicken-pieces.jpg"
             assert products_by_slug["boneless-chicken-breast"].image_url == "/product-images/chicken-breast.jpg"
-            assert products_by_slug["chicken-lollipop"].image_url == ""
+            assert products_by_slug["chicken-lollipop"].image_url == "/product-images/chicken-lollipop.jpg"
             assert products_by_slug["premium-mutton-curry-cut"].image_url == "/product-images/mutton-curry-cuts.jpg"
             assert products_by_slug["boneless-mutton-cubes"].image_url == "/product-images/mutton-boneless.jpg"
             assert sum(item.is_active and bool(item.image_url) for item in products) >= 12
@@ -88,6 +88,13 @@ def test_seed_creates_unique_subcategories_and_only_maps_available_cut_photos(mo
                 Subcategory.category_id == mutton.id
             ):
                 subcategory.image_url = "/product-images/goat-curry.jpg"
+            custom_product = db.query(Product).filter_by(slug="boneless-chicken-breast").one()
+            custom_product.image_url = "https://custom.example/custom-breast.jpg"
+            db.add(ProductImage(
+                product_id=custom_product.id,
+                image_url="https://custom.example/custom-gallery.jpg",
+                alt_text="Administrator supplied photo",
+            ))
             eggs = db.query(Category).filter_by(slug="eggs").one()
             eggs.image_url = "/product-images/white-eggs.jpg"
             classic_eggs = db.query(Subcategory).filter_by(
@@ -122,6 +129,43 @@ def test_seed_creates_unique_subcategories_and_only_maps_available_cut_photos(mo
             ).one()
             assert eggs.image_url == "/product-images/classic-eggs.jpg"
             assert classic_eggs.image_url == "/product-images/classic-eggs.jpg"
+            custom_product = db.query(Product).filter_by(slug="boneless-chicken-breast").one()
+            assert custom_product.image_url == "https://custom.example/custom-breast.jpg"
+            assert custom_product.images[0].image_url == "https://custom.example/custom-gallery.jpg"
+    finally:
+        Base.metadata.drop_all(bind=engine)
+        engine.dispose()
+
+
+def test_seed_bootstraps_staff_accounts_idempotently_without_resetting_password(monkeypatch):
+    engine = create_engine(
+        "sqlite://",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    testing_session = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
+    Base.metadata.create_all(bind=engine)
+    monkeypatch.setattr(seed_module, "SessionLocal", testing_session)
+    monkeypatch.setenv("MEATIFY_INITIAL_ADMIN_EMAIL", " InitialAdmin@example.com ")
+    monkeypatch.setenv("MEATIFY_INITIAL_ADMIN_PASSWORD", "SecureTemporaryPass9!")
+    monkeypatch.setenv("MEATIFY_INITIAL_DELIVERY_EMAIL", "delivery@example.com")
+    monkeypatch.setenv("MEATIFY_INITIAL_DELIVERY_PASSWORD", "SecureTemporaryPass8!")
+
+    try:
+        seed_module.seed()
+        with testing_session() as db:
+            admin = db.query(User).filter_by(email="initialadmin@example.com").one()
+            partner = db.query(User).filter_by(email="delivery@example.com").one()
+            admin_hash = admin.password_hash
+            assert admin.role == "admin"
+            assert admin.must_change_password is True
+            assert partner.role == "delivery"
+            assert partner.must_change_password is True
+
+        monkeypatch.setenv("MEATIFY_INITIAL_ADMIN_PASSWORD", "AnotherTemporaryPass10!")
+        seed_module.seed()
+        with testing_session() as db:
+            assert db.query(User).filter_by(email="initialadmin@example.com").one().password_hash == admin_hash
     finally:
         Base.metadata.drop_all(bind=engine)
         engine.dispose()

@@ -2,6 +2,7 @@ from datetime import datetime, timezone
 from pathlib import Path as FilePath
 from typing import Annotated, Literal
 import uuid
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Path, Query, UploadFile, status
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
@@ -16,6 +17,8 @@ from app.models import (
     InventoryTransaction,
     Order,
     OrderStatusHistory,
+    Payment,
+    PaymentTransaction,
     Product,
     ProductImage,
     ServiceablePincode,
@@ -173,6 +176,33 @@ def dashboard(
     _: Annotated[User, Depends(require_roles("admin", "staff"))],
     db: Annotated[Session, Depends(get_db)],
 ) -> dict[str, int]:
+    today_start = datetime.now(ZoneInfo("Asia/Kolkata")).replace(
+        hour=0,
+        minute=0,
+        second=0,
+        microsecond=0,
+    ).astimezone(timezone.utc)
+    captured_today_order_ids = (
+        select(Payment.order_id)
+        .join(PaymentTransaction, PaymentTransaction.payment_id == Payment.id)
+        .where(
+            PaymentTransaction.status == "captured",
+            PaymentTransaction.created_at >= today_start,
+        )
+        .distinct()
+    )
+    cod_delivered_today_order_ids = (
+        select(Order.id)
+        .join(Delivery, Delivery.order_id == Order.id)
+        .where(
+            Order.payment_method == "cod",
+            Order.payment_status == "paid",
+            Delivery.delivered_at >= today_start,
+        )
+    )
+    today_revenue_order_ids = captured_today_order_ids.union(
+        cod_delivered_today_order_ids
+    )
     return {
         "products": db.scalar(select(func.count(Product.id)).where(Product.is_active.is_(True))) or 0,
         "customers": db.scalar(select(func.count(User.id)).where(User.role == "customer")) or 0,
@@ -183,6 +213,29 @@ def dashboard(
             select(func.count(Inventory.id)).where(
                 Inventory.on_hand - Inventory.reserved <= Inventory.low_stock_threshold
             )
+        ) or 0,
+        "total_orders": db.scalar(select(func.count(Order.id))) or 0,
+        "total_revenue_paise": db.scalar(
+            select(func.coalesce(func.sum(Order.total_paise), 0)).where(
+                Order.payment_status == "paid"
+            )
+        ) or 0,
+        "today_orders": db.scalar(
+            select(func.count(Order.id)).where(Order.created_at >= today_start)
+        ) or 0,
+        "today_revenue_paise": db.scalar(
+            select(func.coalesce(func.sum(Order.total_paise), 0)).where(
+                Order.payment_status == "paid",
+                Order.id.in_(today_revenue_order_ids),
+            )
+        ) or 0,
+        "pending_orders": db.scalar(
+            select(func.count(Order.id)).where(
+                Order.status.not_in(["delivered", "cancelled"])
+            )
+        ) or 0,
+        "completed_orders": db.scalar(
+            select(func.count(Order.id)).where(Order.status == "delivered")
         ) or 0,
     }
 
@@ -806,7 +859,8 @@ def change_order_status(
         order.payment_status = "paid" if order.payment_method == "cod" else order.payment_status
     delivery = db.scalar(select(Delivery).where(Delivery.order_id == order.id))
     if delivery:
-        delivery.status = payload.status
+        if not (delivery.status == "accepted" and payload.status == "ready_for_pickup"):
+            delivery.status = payload.status
         if payload.status == "delivered":
             delivery.delivered_at = datetime.now(timezone.utc)
     db.commit()
@@ -854,6 +908,7 @@ def create_staff(
         password_hash=hash_password(payload.password),
         phone=payload.phone,
         role=payload.role,
+        must_change_password=True,
     )
     db.add(user)
     db.commit()

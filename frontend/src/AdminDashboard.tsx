@@ -350,6 +350,12 @@ export default function AdminDashboard() {
             <>
               <article><span>Active products</span><strong>{dashboard.data.products}</strong></article>
               <article><span>Customers</span><strong>{dashboard.data.customers}</strong></article>
+              <article><span>Total orders</span><strong>{dashboard.data.total_orders}</strong></article>
+              <article><span>Total revenue</span><strong>{money(dashboard.data.total_revenue_paise)}</strong></article>
+              <article><span>Today's orders</span><strong>{dashboard.data.today_orders}</strong></article>
+              <article><span>Today's revenue</span><strong>{money(dashboard.data.today_revenue_paise)}</strong></article>
+              <article><span>Pending orders</span><strong>{dashboard.data.pending_orders}</strong></article>
+              <article><span>Completed orders</span><strong>{dashboard.data.completed_orders}</strong></article>
               <article><span>Open orders</span><strong>{dashboard.data.open_orders}</strong></article>
               <article><span>Low-stock products</span><strong>{dashboard.data.low_stock}</strong></article>
             </>

@@ -1,9 +1,12 @@
+import os
 import re
 
 from sqlalchemy import select
+from sqlalchemy.orm import Session
 
 from app.database import SessionLocal
-from app.models import Category, Inventory, Product, ServiceablePincode, Subcategory
+from app.models import Category, Inventory, Product, ProductImage, ServiceablePincode, Subcategory, User
+from app.security import hash_password
 
 CATEGORIES = [
     ("Chicken", "chicken", "Fresh cuts and everyday favourites.", 1),
@@ -98,10 +101,14 @@ PRODUCT_IMAGE_DEFAULTS = {
     "chicken-curry-cut": "/product-images/chicken-pieces.jpg",
     "boneless-chicken-breast": "/product-images/chicken-breast.jpg",
     "chicken-drumsticks": "/product-images/chicken-drumsticks.jpg",
+    "chicken-lollipop": "/product-images/chicken-lollipop.jpg",
     "chicken-keema": "/product-images/chicken-mince.jpg",
     "premium-mutton-curry-cut": "/product-images/mutton-curry-cuts.jpg",
     "boneless-mutton-cubes": "/product-images/mutton-boneless.jpg",
     "mutton-keema": "/product-images/mutton-mince.jpg",
+    "mutton-chops": "/product-images/mutton-chops.jpg",
+    "mutton-ribs": "/product-images/mutton-special-cuts.jpg",
+    "mutton-liver": "/product-images/mutton-liver.jpg",
     "fresh-rohu-steak": "/product-images/rohu-steaks.jpg",
     "whole-cleaned-prawns": "/product-images/peeled-prawns.jpg",
     "seer-fish-steaks": "/product-images/seer-fish-steaks.jpg",
@@ -114,10 +121,14 @@ PRODUCT_IMAGE_GROUP_DEFAULTS = {
     "chicken-curry-medium-pieces": "/product-images/chicken-pieces.jpg",
     "boneless-chicken-breast": "/product-images/chicken-breast.jpg",
     "chicken-drumsticks": "/product-images/chicken-drumsticks.jpg",
+    "chicken-lollipop": "/product-images/chicken-lollipop.jpg",
     "chicken-keema": "/product-images/chicken-mince.jpg",
     "mutton-curry-with-bone": "/product-images/mutton-curry-cuts.jpg",
     "mutton-boneless-cubes": "/product-images/mutton-boneless.jpg",
     "mutton-keema": "/product-images/mutton-mince.jpg",
+    "mutton-chops": "/product-images/mutton-chops.jpg",
+    "mutton-ribs": "/product-images/mutton-special-cuts.jpg",
+    "mutton-liver": "/product-images/mutton-liver.jpg",
     "rohu-steaks": "/product-images/rohu-steaks.jpg",
     "peeled-deveined-prawns": "/product-images/peeled-prawns.jpg",
     "seer-fish-steaks": "/product-images/seer-fish-steaks.jpg",
@@ -144,6 +155,10 @@ PRODUCTS = [
     ("Country Eggs (Desi)", "country-eggs", "Nutrient-rich, deep-yolk country eggs, carefully quality checked.", "https://images.unsplash.com/photo-1506976785307-8732e854ad03?auto=format&fit=crop&w=900&q=85", 11900, "6 pcs", "eggs", 14),
     ("Free-Range Brown Eggs", "free-range-brown-eggs", "Pasture-raised brown eggs rich in protein and natural Omega-3.", "https://images.unsplash.com/photo-1569288052389-dac9b01c9c05?auto=format&fit=crop&w=900&q=85", 19900, "12 pcs", "eggs", 15),
 ]
+SEED_MANAGED_PRODUCT_IMAGES = {
+    slug: image
+    for _, slug, _, image, _, _, _, _ in PRODUCTS
+}
 
 WEIGHT_OPTIONS = ("250 g", "500 g", "1 kg", "2 kg")
 EGG_PACKS = ("Pack of 6", "Pack of 12", "Pack of 18", "Pack of 30")
@@ -151,6 +166,45 @@ EGG_PACKS = ("Pack of 6", "Pack of 12", "Pack of 18", "Pack of 30")
 
 def _slugify(value: str) -> str:
     return re.sub(r"-+", "-", re.sub(r"[^a-z0-9]+", "-", value.lower())).strip("-")[:120]
+
+
+def _bootstrap_staff_accounts(db: Session) -> None:
+    accounts = (
+        ("admin", "MEATIFY_INITIAL_ADMIN", "MEATIFY Initial Administrator"),
+        ("delivery", "MEATIFY_INITIAL_DELIVERY", "MEATIFY Initial Delivery Partner"),
+    )
+    for role, prefix, default_name in accounts:
+        email = os.getenv(f"{prefix}_EMAIL", "").strip().lower()
+        password = os.getenv(f"{prefix}_PASSWORD", "")
+        full_name = os.getenv(f"{prefix}_NAME", default_name).strip()
+        configured = (bool(email), bool(password))
+        if not any(configured):
+            continue
+        if not all(configured):
+            raise RuntimeError(f"{prefix}_EMAIL and {prefix}_PASSWORD must both be configured")
+        if "@" not in email or any(character.isspace() for character in email):
+            raise RuntimeError(f"{prefix}_EMAIL must be a valid email address")
+        if len(password) < 12:
+            raise RuntimeError(f"{prefix}_PASSWORD must contain at least 12 characters")
+        if not 2 <= len(full_name) <= 120:
+            raise RuntimeError(f"{prefix}_NAME must contain between 2 and 120 characters")
+
+        user = db.scalar(select(User).where(User.email == email))
+        if user is not None:
+            if user.role != role or not user.is_active:
+                raise RuntimeError(
+                    f"Configured initial {role} email is already used by an inactive or different-role account"
+                )
+            continue
+        db.add(
+            User(
+                email=email,
+                password_hash=hash_password(password),
+                full_name=full_name,
+                role=role,
+                must_change_password=True,
+            )
+        )
 
 
 def _catalog_definitions() -> list[tuple[str, str, str, str]]:
@@ -379,20 +433,20 @@ def seed() -> None:
                 product.name = name.strip()
                 product.description = description
                 product.sort_order = order
-                if product.image_url == image:
-                    product.image_url = default_image
-                elif (
-                    slug == "farm-fresh-white-eggs"
-                    and product.image_url == "/product-images/white-eggs.jpg"
-                ):
-                    product.image_url = default_image
-                elif (
-                    category_slug == "mutton"
-                    and product.image_url in LEGACY_MUTTON_PRODUCT_IMAGE_URLS
-                ):
+                managed_images = {
+                    image,
+                    SEED_MANAGED_PRODUCT_IMAGES[slug],
+                    default_image,
+                    "/product-images/white-eggs.jpg",
+                } | LEGACY_MUTTON_PRODUCT_IMAGE_URLS
+                if product.image_url in managed_images:
                     product.image_url = default_image
                 elif not product.image_url and default_image:
                     product.image_url = default_image
+                for product_image in product.images:
+                    if product_image.image_url in managed_images:
+                        product_image.image_url = default_image
+                        product_image.alt_text = name.strip()
                 if db.scalar(select(Inventory.id).where(Inventory.product_id == product.id)) is None:
                     db.add(Inventory(product_id=product.id, on_hand=25, low_stock_threshold=5))
 
@@ -433,15 +487,20 @@ def seed() -> None:
                     existing_legacy.name = name
                     existing_legacy.subcategory = legacy[1]
                     existing_legacy.variation_group = legacy[3]
+                    managed_images = {
+                        default_image,
+                        SEED_MANAGED_PRODUCT_IMAGES.get(legacy[0], ""),
+                        "/product-images/white-eggs.jpg",
+                    } | LEGACY_MUTTON_PRODUCT_IMAGE_URLS
                     if (
                         not existing_legacy.image_url
-                        or existing_legacy.image_url in LEGACY_MUTTON_PRODUCT_IMAGE_URLS
-                        or (
-                            group_slug == "farm-fresh-classic-eggs"
-                            and existing_legacy.image_url == "/product-images/white-eggs.jpg"
-                        )
+                        or existing_legacy.image_url in managed_images
                     ):
                         existing_legacy.image_url = default_image
+                    for product_image in existing_legacy.images:
+                        if product_image.image_url in managed_images:
+                            product_image.image_url = default_image
+                            product_image.alt_text = name
                     existing_legacy.unit_label = (
                         f"Pack of {unit.split()[-1]}"
                         if category_slug == "eggs"
@@ -533,6 +592,8 @@ def seed() -> None:
                     subcategory.image_alt = image_alt
             product.subcategory_entry = subcategory
         db.flush()
+
+        _bootstrap_staff_accounts(db)
 
         for pincode, area, fee, minimum in SERVICE_AREAS:
             service_area = db.scalar(

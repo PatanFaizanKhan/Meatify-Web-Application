@@ -155,6 +155,7 @@ class User(Base):
     phone: Mapped[str | None] = mapped_column(String(16), unique=True, nullable=True)
     role: Mapped[str] = mapped_column(String(20), default="customer", index=True)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    must_change_password: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
 
     addresses: Mapped[list["Address"]] = relationship(back_populates="user")

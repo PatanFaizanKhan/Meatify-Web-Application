@@ -13,6 +13,11 @@ chicken-drumsticks.jpg
   https://www.pexels.com/photo/raw-chicken-legs-with-seasonings-7140318/
   Shown for special chicken cuts.
 
+chicken-lollipop.jpg
+  https://www.pexels.com/photo/raw-chicken-on-a-tray-6281484/
+  Raw chicken pieces on skewers; used as an uncooked lollipop-cut illustration.
+  The source does not confirm that the cuts are Frenched lollipops.
+
 pomfret.png
   https://www.pexels.com/photo/a-fish-on-a-cutting-board-with-vegetables-lying-around-18907099/
   Shown for the fish and seafood categories.
@@ -85,6 +90,15 @@ mutton-special-cuts.jpg
   https://creativecommons.org/licenses/by-sa/2.0/
   Raw lamb ribs shown for the Special Mutton Cuts subcategory.
 
+mutton-chops.jpg
+  https://www.pexels.com/photo/close-up-of-raw-lamb-chops-with-marbling-31732110/
+  Close-up of fresh raw lamb chops.
+
+mutton-liver.jpg
+  https://www.pexels.com/photo/close-up-of-meat-and-livers-18606624/
+  Cropped square to focus on raw livers displayed at a butcher stall.
+  The source does not confirm the animal species.
+
 classic-eggs.jpg
   Cropped from white-eggs.jpg to give the white eggs a clear, prominent square presentation.
   Original photo:
@@ -94,4 +108,6 @@ classic-eggs.jpg
 Important accuracy notes
   The three mutton subcategories use distinct raw lamb photographs; no cooked mutton image is used.
   Special Chicken Cuts uses a distinct raw drumstick photograph.
-  Chicken Lollipop has no verified matching raw photo, so its product card uses a placeholder instead of an unrelated prepared-food image.
+  Chicken Lollipop now uses an uncooked chicken-on-skewers photograph rather than the prior cooked-food image.
+  Its exact lollipop cut is not confirmed by the source.
+  Mutton Boneless and Mutton Keema source photographs do not verify species, and the liver photo is not species-confirmed.

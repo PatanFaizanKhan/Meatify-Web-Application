@@ -8,7 +8,13 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.models import Address, User
-from app.security import create_access_token, get_current_user, hash_password, verify_password
+from app.security import (
+    create_access_token,
+    get_current_user,
+    get_password_change_user,
+    hash_password,
+    verify_password,
+)
 
 router = APIRouter(prefix="/auth", tags=["authentication"])
 
@@ -47,12 +53,31 @@ class LoginRequest(BaseModel):
         return value.strip().lower()
 
 
+class PasswordChangeRequest(BaseModel):
+    current_password: str = Field(min_length=1, max_length=128)
+    new_password: str = Field(min_length=8, max_length=128)
+
+    @field_validator("new_password")
+    @classmethod
+    def validate_password_complexity(cls, value: str) -> str:
+        if (
+            not re.search(r"[A-Z]", value)
+            or not re.search(r"[0-9]", value)
+            or not re.search(r"[^A-Za-z0-9]", value)
+        ):
+            raise ValueError(
+                "Password must contain at least one uppercase letter, one numeric character, and one special character"
+            )
+        return value
+
+
 class UserRead(BaseModel):
     id: int
     email: EmailStr
     full_name: str
     phone: str | None
     role: str
+    must_change_password: bool = False
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -99,6 +124,21 @@ def login(payload: LoginRequest, db: Annotated[Session, Depends(get_db)]) -> Tok
     user = db.scalar(select(User).where(User.email == payload.email, User.is_active.is_(True)))
     if user is None or not verify_password(payload.password, user.password_hash):
         raise HTTPException(status_code=401, detail="Email or password is incorrect")
+    return TokenRead(access_token=create_access_token(user), user=user)
+
+
+@router.post("/password/change", response_model=TokenRead)
+def change_password(
+    payload: PasswordChangeRequest,
+    user: Annotated[User, Depends(get_password_change_user)],
+    db: Annotated[Session, Depends(get_db)],
+) -> TokenRead:
+    if not verify_password(payload.current_password, user.password_hash):
+        raise HTTPException(status_code=401, detail="Current password is incorrect")
+    user.password_hash = hash_password(payload.new_password)
+    user.must_change_password = False
+    db.commit()
+    db.refresh(user)
     return TokenRead(access_token=create_access_token(user), user=user)
 
 

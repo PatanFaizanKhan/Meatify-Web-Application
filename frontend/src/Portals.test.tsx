@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   adjustInventory: vi.fn(),
   assignDelivery: vi.fn(),
   cancelOrder: vi.fn(),
+  changeCustomerPassword: vi.fn(),
   createAdminStaff: vi.fn(),
   deleteAdminPincode: vi.fn(),
   deleteAdminProductImage: vi.fn(),
@@ -50,6 +51,7 @@ const customerSession: AuthSession = {
     full_name: "MEATIFY Customer",
     phone: "+919876543210",
     role: "customer",
+    must_change_password: false,
   },
 };
 
@@ -154,6 +156,33 @@ describe("customer and staff portals", () => {
       email: customerSession.user.email,
       password: "old",
     });
+
+  });
+
+  it("requires a temporary delivery password to be changed before portal access", async () => {
+    const temporaryDeliverySession: AuthSession = {
+      ...deliverySession,
+      user: { ...deliverySession.user, must_change_password: true },
+    };
+    mocks.loginCustomer.mockResolvedValue(temporaryDeliverySession);
+    mocks.changeCustomerPassword.mockResolvedValue(deliverySession);
+    mocks.fetchDeliveryAssignments.mockResolvedValue([]);
+
+    renderPortal(<DeliveryPortal />);
+    fireEvent.change(screen.getByLabelText("Email"), { target: { value: deliverySession.user.email } });
+    fireEvent.change(screen.getByLabelText("Password"), { target: { value: "temporary" } });
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+
+    expect(await screen.findByRole("heading", { name: "Set a new password" })).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("New password"), { target: { value: "MyNewStrongPass10!" } });
+    fireEvent.change(screen.getByLabelText("Confirm new password"), { target: { value: "MyNewStrongPass10!" } });
+    fireEvent.click(screen.getByRole("button", { name: "Change password" }));
+
+    expect(await screen.findByText("My delivery jobs")).toBeInTheDocument();
+    expect(mocks.changeCustomerPassword).toHaveBeenCalledWith({
+      current_password: "temporary",
+      new_password: "MyNewStrongPass10!",
+    });
   });
 
   it("keeps the existing password policy for registration", async () => {
@@ -175,6 +204,12 @@ describe("customer and staff portals", () => {
       customers: 4,
       open_orders: 2,
       low_stock: 1,
+      total_orders: 8,
+      total_revenue_paise: 80000,
+      today_orders: 2,
+      today_revenue_paise: 20000,
+      pending_orders: 2,
+      completed_orders: 3,
     });
     mocks.fetchAdminOrders.mockResolvedValue([]);
     mocks.fetchAdminPincodes.mockResolvedValue([]);
@@ -216,7 +251,9 @@ describe("customer and staff portals", () => {
 
   it("lets a delivery partner progress only an assigned ready job", async () => {
     mocks.loginCustomer.mockResolvedValue(deliverySession);
-    mocks.fetchDeliveryAssignments.mockResolvedValue([assignment]);
+    mocks.fetchDeliveryAssignments
+      .mockResolvedValueOnce([assignment])
+      .mockResolvedValue([{ ...assignment, status: "accepted" }]);
     mocks.updateDeliveryStatus.mockResolvedValue({
       ...assignment,
       status: "out_for_delivery",
@@ -237,12 +274,20 @@ describe("customer and staff portals", () => {
     fireEvent.change(screen.getByLabelText("Delivery note (optional)"), {
       target: { value: "Customer contacted" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Mark out for delivery" }));
+    fireEvent.click(screen.getByRole("button", { name: "Accept delivery" }));
+    await waitFor(() => {
+      expect(mocks.updateDeliveryStatus.mock.calls[0]).toEqual([
+        assignment.id,
+        "accepted",
+        "Customer contacted",
+      ]);
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "Mark out for delivery" }));
     await waitFor(() => {
       expect(mocks.updateDeliveryStatus).toHaveBeenCalledWith(
         assignment.id,
         "out_for_delivery",
-        "Customer contacted",
+        "",
       );
     });
   });

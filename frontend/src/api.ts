@@ -233,6 +233,14 @@ export async function loginCustomer(payload: {
   return data;
 }
 
+export async function changeCustomerPassword(payload: {
+  current_password: string;
+  new_password: string;
+}): Promise<AuthSession> {
+  const { data } = await api.post<AuthSession>("/api/v1/auth/password/change", payload);
+  return data;
+}
+
 export async function fetchAddresses(): Promise<Address[]> {
   const { data } = await api.get<Address[]>("/api/v1/auth/addresses");
   return data;
@@ -367,7 +375,7 @@ export async function fetchDeliveryAssignments(): Promise<DeliveryAssignment[]> 
 
 export async function updateDeliveryStatus(
   deliveryId: number,
-  status: "out_for_delivery" | "delivered",
+  status: "accepted" | "out_for_delivery" | "delivered",
   note = "",
 ): Promise<DeliveryAssignment> {
   const { data } = await api.patch<DeliveryAssignment>(

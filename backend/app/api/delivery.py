@@ -17,7 +17,7 @@ router = APIRouter(prefix="/delivery", tags=["delivery operations"])
 
 
 class DeliveryStatusWrite(BaseModel):
-    status: Literal["out_for_delivery", "delivered"]
+    status: Literal["accepted", "out_for_delivery", "delivered"]
     note: str = Field(default="", max_length=300)
 
 
@@ -63,6 +63,9 @@ def update_delivery_status(
     if delivery is None:
         raise HTTPException(status_code=404, detail="Assigned delivery not found")
     transitions = {
+        ("assigned", "accepted"),
+        ("ready_for_pickup", "accepted"),
+        ("accepted", "out_for_delivery"),
         ("assigned", "out_for_delivery"),
         ("ready_for_pickup", "out_for_delivery"),
         ("out_for_delivery", "delivered"),
@@ -74,7 +77,8 @@ def update_delivery_status(
     if payload.status == "delivered" and delivery.order.payment_method == "razorpay" and delivery.order.payment_status != "paid":
         raise HTTPException(status_code=409, detail="Online payment must be captured before delivery completion")
     delivery.status = payload.status
-    delivery.order.status = payload.status
+    if payload.status != "accepted":
+        delivery.order.status = payload.status
     if payload.status == "delivered":
         delivery.delivered_at = datetime.now(timezone.utc)
         if delivery.order.payment_method == "cod":

@@ -55,3 +55,63 @@ def test_non_admin_cannot_list_or_create_team_accounts(client):
         },
     )
     assert response.status_code == 403
+
+
+def test_temporary_staff_password_requires_change_before_portal_access(client, admin_headers):
+    created = client.post(
+        "/api/v1/admin/staff",
+        headers=admin_headers,
+        json={
+            "email": "new-admin@example.com",
+            "full_name": "New Admin",
+            "password": "SecureTemporaryPass9!",
+            "role": "admin",
+        },
+    )
+    assert created.status_code == 201
+    assert created.json()["must_change_password"] is True
+
+    temporary_login = client.post(
+        "/api/v1/auth/login",
+        json={
+            "email": "new-admin@example.com",
+            "password": "SecureTemporaryPass9!",
+        },
+    )
+    assert temporary_login.status_code == 200
+    temporary_headers = {
+        "Authorization": f"Bearer {temporary_login.json()['access_token']}",
+    }
+    assert client.get(
+        "/api/v1/admin/dashboard",
+        headers=temporary_headers,
+    ).status_code == 403
+
+    changed = client.post(
+        "/api/v1/auth/password/change",
+        headers=temporary_headers,
+        json={
+            "current_password": "SecureTemporaryPass9!",
+            "new_password": "MyNewStrongPass10!",
+        },
+    )
+    assert changed.status_code == 200
+    assert changed.json()["user"]["must_change_password"] is False
+    new_headers = {"Authorization": f"Bearer {changed.json()['access_token']}"}
+    assert client.get("/api/v1/admin/dashboard", headers=new_headers).status_code == 200
+    assert client.get("/api/v1/admin/dashboard", headers=temporary_headers).status_code == 403
+
+    assert client.post(
+        "/api/v1/auth/login",
+        json={
+            "email": "new-admin@example.com",
+            "password": "SecureTemporaryPass9!",
+        },
+    ).status_code == 401
+    assert client.post(
+        "/api/v1/auth/login",
+        json={
+            "email": "new-admin@example.com",
+            "password": "MyNewStrongPass10!",
+        },
+    ).status_code == 200

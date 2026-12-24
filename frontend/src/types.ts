@@ -87,6 +87,7 @@ export interface User {
   full_name: string;
   phone: string | null;
   role: string;
+  must_change_password?: boolean;
 }
 
 export interface AuthSession {
@@ -148,6 +149,12 @@ export interface AdminDashboard {
   customers: number;
   open_orders: number;
   low_stock: number;
+  total_orders: number;
+  total_revenue_paise: number;
+  today_orders: number;
+  today_revenue_paise: number;
+  pending_orders: number;
+  completed_orders: number;
 }
 
 export interface AdminPincode {
