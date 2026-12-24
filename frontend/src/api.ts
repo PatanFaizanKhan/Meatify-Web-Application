@@ -18,6 +18,7 @@ import type {
   ProductImage,
   Serviceability,
   Subcategory,
+  User,
 } from "./types";
 
 const PRODUCTION_API_BASE_URL = "https://meatify-web-application.onrender.com";
@@ -330,6 +331,24 @@ export async function adjustInventory(
 
 export async function fetchAdminCustomers(): Promise<CustomerRecord[]> {
   const { data } = await api.get<CustomerRecord[]>("/api/v1/admin/customers");
+  return data;
+}
+
+export interface AdminStaffWrite {
+  email: string;
+  full_name: string;
+  password: string;
+  phone: string | null;
+  role: "staff" | "delivery";
+}
+
+export async function fetchAdminStaff(): Promise<User[]> {
+  const { data } = await api.get<User[]>("/api/v1/admin/staff");
+  return data;
+}
+
+export async function createAdminStaff(payload: AdminStaffWrite): Promise<User> {
+  const { data } = await api.post<User>("/api/v1/admin/staff", payload);
   return data;
 }
 

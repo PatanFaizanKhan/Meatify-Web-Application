@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Route, Routes } from "react-router-dom";
 import AdminDashboard from "./AdminDashboard";
 import App from "./App";
+import CustomerLoginPage from "./CustomerLoginPage";
 import DeliveryPortal from "./DeliveryPortal";
 import OrdersPage from "./OrdersPage";
 import "./styles.css";
@@ -17,6 +18,7 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
         <Routes>
+          <Route path="/login" element={<CustomerLoginPage />} />
           <Route path="/account" element={<OrdersPage />} />
           <Route path="/admin" element={<AdminDashboard />} />
           <Route path="/delivery" element={<DeliveryPortal />} />

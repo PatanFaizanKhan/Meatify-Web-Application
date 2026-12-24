@@ -225,7 +225,9 @@ describe("customer storefront", () => {
 
   it("shows Login in the top bar when signed out and My account when signed in", async () => {
     renderApp();
-    expect(screen.getByRole("link", { name: "Login to your account" })).toHaveTextContent("Login");
+    const loginLink = screen.getByRole("link", { name: "Login to your account" });
+    expect(loginLink).toHaveTextContent("Login");
+    expect(loginLink).toHaveAttribute("href", "/login");
 
     saveSession({
       access_token: "test-token",

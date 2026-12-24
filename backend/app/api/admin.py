@@ -99,7 +99,6 @@ class PincodeWrite(BaseModel):
     state: str = Field(default="Karnataka", min_length=2, max_length=80)
     is_serviceable: bool = True
     delivery_fee_paise: int = Field(default=0, ge=0)
-    minimum_order_paise: int = Field(default=0, ge=0)
     free_delivery_threshold_paise: int | None = Field(default=None, ge=0)
     estimated_delivery_minutes: int | None = Field(default=None, gt=0)
 
@@ -128,7 +127,6 @@ class AdminPincodeRead(BaseModel):
     state: str
     is_serviceable: bool
     delivery_fee_paise: int
-    minimum_order_paise: int
     free_delivery_threshold_paise: int | None
     estimated_delivery_minutes: int | None
 
@@ -690,11 +688,12 @@ def upsert_pincode(
         raise HTTPException(status_code=422, detail="Path PIN code must match the request")
     row = db.scalar(select(ServiceablePincode).where(ServiceablePincode.pincode == pincode))
     if row is None:
-        row = ServiceablePincode(**payload.model_dump())
+        row = ServiceablePincode(**payload.model_dump(), minimum_order_paise=0)
         db.add(row)
     else:
         for key, value in payload.model_dump().items():
             setattr(row, key, value)
+        row.minimum_order_paise = 0
     db.commit()
     db.refresh(row)
     return row
@@ -860,3 +859,17 @@ def create_staff(
     db.commit()
     db.refresh(user)
     return user
+
+
+@router.get("/staff", response_model=list[UserRead])
+def staff_members(
+    _: Annotated[User, Depends(require_roles("admin"))],
+    db: Annotated[Session, Depends(get_db)],
+) -> list[User]:
+    return list(
+        db.scalars(
+            select(User)
+            .where(User.role.in_(["staff", "delivery"]), User.is_active.is_(True))
+            .order_by(User.role, User.full_name)
+        ).all()
+    )

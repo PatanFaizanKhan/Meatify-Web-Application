@@ -111,7 +111,7 @@ def test_checkout_rejects_non_serviceable_location(client):
     assert client.get("/api/v1/cart", headers=headers).json()["subtotal_paise"] == 57800
 
 
-def test_checkout_rejects_inactive_area_and_below_minimum(client):
+def test_checkout_rejects_inactive_area_but_allows_below_former_minimum(client):
     token = register_customer(client)
     headers = {"Authorization": f"Bearer {token}"}
     inactive_address = client.post(
@@ -147,7 +147,7 @@ def test_checkout_rejects_inactive_area_and_below_minimum(client):
             "pincode": "560038",
         },
     ).json()
-    below_minimum = client.post(
+    below_former_minimum = client.post(
         "/api/v1/checkout",
         headers=headers,
         json={
@@ -156,8 +156,45 @@ def test_checkout_rejects_inactive_area_and_below_minimum(client):
             "payment_method": "cod",
         },
     )
-    assert below_minimum.status_code == 422
-    assert client.get("/api/v1/cart", headers=headers).json()["subtotal_paise"] == 28900
+    assert below_former_minimum.status_code == 201, below_former_minimum.text
+    assert below_former_minimum.json()["order"]["subtotal_paise"] == 28900
+    assert below_former_minimum.json()["order"]["delivery_fee_paise"] == 2500
+    assert client.get("/api/v1/cart", headers=headers).json()["items"] == []
+
+
+def test_checkout_failure_preserves_the_server_cart(client, db_session):
+    from app.models import Inventory
+
+    token = register_customer(client)
+    headers = {"Authorization": f"Bearer {token}"}
+    address = client.post(
+        "/api/v1/auth/addresses",
+        headers=headers,
+        json={
+            "recipient_name": "A Home Cook",
+            "phone": "+919876543210",
+            "line1": "12 Example Road",
+            "pincode": "560038",
+        },
+    ).json()
+    client.put("/api/v1/cart/items/1", headers=headers, json={"quantity": 2})
+    inventory = db_session.query(Inventory).filter_by(product_id=1).one()
+    inventory.on_hand = 0
+    db_session.commit()
+
+    response = client.post(
+        "/api/v1/checkout",
+        headers=headers,
+        json={
+            "address_id": address["id"],
+            "pincode": "560038",
+            "payment_method": "cod",
+        },
+    )
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == "Not enough stock for Chicken Curry Cut"
+    assert client.get("/api/v1/cart", headers=headers).json()["subtotal_paise"] == 57800
 
 
 def test_checkout_uses_delivery_phone_without_account_phone(client):

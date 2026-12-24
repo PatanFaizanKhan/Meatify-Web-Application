@@ -8,7 +8,7 @@ def test_configured_pincode_is_serviceable(client):
         "city": "Bengaluru",
         "state": "Karnataka",
         "delivery_fee_paise": 2500,
-        "minimum_order_paise": 49900,
+        "minimum_order_paise": 0,
         "free_delivery_threshold_paise": 50000,
         "estimated_delivery_minutes": 90,
     }

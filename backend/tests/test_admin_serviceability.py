@@ -6,7 +6,6 @@ def test_admin_can_manage_and_filter_delivery_areas(client, admin_headers):
         "state": "Karnataka",
         "is_serviceable": True,
         "delivery_fee_paise": 3500,
-        "minimum_order_paise": 40000,
         "free_delivery_threshold_paise": 75000,
         "estimated_delivery_minutes": 120,
     }

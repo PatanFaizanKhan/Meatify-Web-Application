@@ -1,6 +1,8 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
+import CustomerLoginPage from "./CustomerLoginPage";
 import AccountPage from "./OrdersPage";
 import AdminDashboard from "./AdminDashboard";
 import DeliveryPortal from "./DeliveryPortal";
@@ -10,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   adjustInventory: vi.fn(),
   assignDelivery: vi.fn(),
   cancelOrder: vi.fn(),
+  createAdminStaff: vi.fn(),
   deleteAdminPincode: vi.fn(),
   deleteAdminProductImage: vi.fn(),
   fetchAdminCustomers: vi.fn(),
@@ -20,6 +23,8 @@ const mocks = vi.hoisted(() => ({
   fetchAdminOrders: vi.fn(),
   fetchAdminPincodes: vi.fn(),
   fetchAdminProducts: vi.fn(),
+  fetchAdminStaff: vi.fn(),
+  fetchAdminSubcategories: vi.fn(),
   fetchCategories: vi.fn(),
   fetchDeliveryAssignments: vi.fn(),
   fetchOrderTimeline: vi.fn(),
@@ -128,6 +133,41 @@ describe("customer and staff portals", () => {
     await waitFor(() => expect(mocks.cancelOrder.mock.calls[0][0]).toBe(order.id));
   });
 
+  it("serves the customer login page directly and accepts existing passwords", async () => {
+    mocks.loginCustomer.mockResolvedValue(customerSession);
+    renderPortal(
+      <MemoryRouter initialEntries={["/login"]}>
+        <Routes>
+          <Route path="/login" element={<CustomerLoginPage />} />
+          <Route path="/account" element={<p>Order history destination</p>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByRole("heading", { name: "Freshness, delivered." })).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Email"), { target: { value: customerSession.user.email } });
+    fireEvent.change(screen.getByLabelText("Password"), { target: { value: "old" } });
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+
+    expect(await screen.findByText("Order history destination")).toBeInTheDocument();
+    expect(mocks.loginCustomer).toHaveBeenCalledWith({
+      email: customerSession.user.email,
+      password: "old",
+    });
+  });
+
+  it("keeps the existing password policy for registration", async () => {
+    renderPortal(<AccountPage />);
+    fireEvent.click(screen.getByRole("button", { name: "New to MEATIFY? Create an account" }));
+    fireEvent.change(screen.getByLabelText("Full name"), { target: { value: "MEATIFY Customer" } });
+    fireEvent.change(screen.getByLabelText("Email"), { target: { value: customerSession.user.email } });
+    fireEvent.change(screen.getByLabelText("Password"), { target: { value: "weak" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create account" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(/at least 8 characters/);
+    expect(mocks.registerCustomer).not.toHaveBeenCalled();
+  });
+
   it("shows protected admin summary metrics", async () => {
     mocks.loginCustomer.mockResolvedValue(adminSession);
     mocks.fetchAdminDashboard.mockResolvedValue({
@@ -141,6 +181,8 @@ describe("customer and staff portals", () => {
     mocks.fetchAdminInventory.mockResolvedValue([]);
     mocks.fetchAdminCustomers.mockResolvedValue([]);
     mocks.fetchAdminProducts.mockResolvedValue([]);
+    mocks.fetchAdminStaff.mockResolvedValue([]);
+    mocks.fetchAdminSubcategories.mockResolvedValue([]);
     mocks.fetchAdminCategories.mockResolvedValue([{ id: 1, name: "Chicken", slug: "chicken", description: "" }]);
     mocks.fetchAdminProductImages.mockResolvedValue([]);
 
@@ -153,6 +195,23 @@ describe("customer and staff portals", () => {
     expect(screen.getByText("Open orders")).toBeInTheDocument();
     expect(screen.getByText("Low-stock products")).toBeInTheDocument();
     expect(mocks.fetchAdminDashboard).toHaveBeenCalledOnce();
+
+    fireEvent.click(screen.getByRole("button", { name: "team" }));
+    expect(await screen.findByRole("heading", { name: "Team access" })).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Full name"), { target: { value: "Delivery Partner" } });
+    fireEvent.change(screen.getByLabelText("Email"), { target: { value: "delivery@example.com" } });
+    fireEvent.change(screen.getByLabelText("Temporary password"), { target: { value: "SecureTemporaryPass9!" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create team account" }));
+
+    await waitFor(() => {
+      expect(mocks.createAdminStaff).toHaveBeenCalledWith({
+        full_name: "Delivery Partner",
+        email: "delivery@example.com",
+        password: "SecureTemporaryPass9!",
+        phone: null,
+        role: "delivery",
+      });
+    });
   });
 
   it("lets a delivery partner progress only an assigned ready job", async () => {
@@ -170,9 +229,21 @@ describe("customer and staff portals", () => {
     fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
 
     expect(await screen.findByText("MFORDER7")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "+919876543210" })).toHaveAttribute("href", "tel:+919876543210");
+    expect(screen.getByRole("link", { name: "Open delivery address in Maps" })).toHaveAttribute(
+      "href",
+      expect.stringContaining("google.com/maps/search"),
+    );
+    fireEvent.change(screen.getByLabelText("Delivery note (optional)"), {
+      target: { value: "Customer contacted" },
+    });
     fireEvent.click(screen.getByRole("button", { name: "Mark out for delivery" }));
     await waitFor(() => {
-      expect(mocks.updateDeliveryStatus).toHaveBeenCalledWith(assignment.id, "out_for_delivery");
+      expect(mocks.updateDeliveryStatus).toHaveBeenCalledWith(
+        assignment.id,
+        "out_for_delivery",
+        "Customer contacted",
+      );
     });
   });
 });

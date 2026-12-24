@@ -131,12 +131,13 @@ describe("checkout panel", () => {
     signInWithEmail();
 
     expect(await screen.findByLabelText("Recipient name")).toHaveValue("A Home Cook");
-    expect(mocks.setCartItem).toHaveBeenCalledWith(1, 2);
+    expect(mocks.setCartItem).not.toHaveBeenCalled();
     fireEvent.change(screen.getByLabelText("Phone"), { target: { value: "+919876543210" } });
     fireEvent.change(screen.getByLabelText("Address line"), { target: { value: "12 Example Road" } });
     fireEvent.click(screen.getByRole("button", { name: "Save address and place order" }));
 
     expect(await screen.findByText(/MFABC123/)).toBeInTheDocument();
+    expect(mocks.setCartItem).toHaveBeenCalledWith(1, 2);
     expect(mocks.createAddress).toHaveBeenCalledWith(expect.objectContaining({
       recipient_name: "A Home Cook",
       line1: "12 Example Road",
@@ -147,7 +148,30 @@ describe("checkout panel", () => {
     expect(sessionStorage.getItem("meatify-access-token")).toBe("test-token");
   });
 
-  it("blocks order placement when the selected address is below its minimum", async () => {
+  it("keeps checkout disabled until saved addresses finish loading", async () => {
+    sessionStorage.setItem("meatify-access-token", "test-token");
+    sessionStorage.setItem("meatify-user", JSON.stringify(session.user));
+    localStorage.setItem("meatify-pincode", "560038");
+    mocks.fetchAddresses.mockReturnValue(new Promise(() => {}));
+    mocks.checkServiceability.mockResolvedValue({
+      pincode: "560038",
+      serviceable: true,
+      delivery_fee_paise: 2500,
+      minimum_order_paise: 0,
+      free_delivery_threshold_paise: null,
+      estimated_delivery_minutes: 90,
+      area: "Indiranagar",
+    });
+
+    renderCheckoutPanel({ cart, onBack: vi.fn(), onOrdered: vi.fn() });
+
+    expect(await screen.findByText("₹25")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Place cash-on-delivery order" })).toBeDisabled();
+  });
+
+  it("allows a below-minimum order and preserves the delivery fee", async () => {
+    mocks.setCartItem.mockResolvedValue(undefined);
+    mocks.placeCashOrder.mockResolvedValue(order);
     mocks.fetchAddresses.mockResolvedValue([address]);
     mocks.checkServiceability.mockResolvedValue({
       pincode: "560038",
@@ -162,9 +186,71 @@ describe("checkout panel", () => {
     renderCheckoutPanel({ cart, onBack: vi.fn(), onOrdered: vi.fn() });
     signInWithEmail();
 
-    expect(await screen.findByText(/minimum order/)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Place cash-on-delivery order" })).toBeDisabled();
-    expect(mocks.placeCashOrder).not.toHaveBeenCalled();
+    expect(await screen.findByText("₹25")).toBeInTheDocument();
+    expect(screen.queryByText(/minimum order/i)).not.toBeInTheDocument();
+    await screen.findByLabelText("Saved address");
+    fireEvent.click(screen.getByRole("button", { name: "Place cash-on-delivery order" }));
+
+    expect(await screen.findByText(/MFABC123/)).toBeInTheDocument();
+    expect(mocks.placeCashOrder).toHaveBeenCalledWith({ address_id: 17, pincode: "560038" });
+  });
+
+  it("syncs a persisted basket for an already-authenticated customer before checkout", async () => {
+    sessionStorage.setItem("meatify-access-token", "test-token");
+    sessionStorage.setItem("meatify-user", JSON.stringify(session.user));
+    mocks.setCartItem.mockResolvedValue(undefined);
+    mocks.fetchAddresses.mockResolvedValue([address]);
+    mocks.checkServiceability.mockResolvedValue({
+      pincode: "560038",
+      serviceable: true,
+      delivery_fee_paise: 2500,
+      minimum_order_paise: 49900,
+      free_delivery_threshold_paise: 50000,
+      estimated_delivery_minutes: 90,
+      area: "Indiranagar",
+    });
+    mocks.placeCashOrder.mockResolvedValue(order);
+    const onOrdered = vi.fn();
+
+    renderCheckoutPanel({ cart, onBack: vi.fn(), onOrdered });
+    await screen.findByLabelText("Saved address");
+    fireEvent.click(await screen.findByRole("button", { name: "Place cash-on-delivery order" }));
+
+    expect(await screen.findByText(/MFABC123/)).toBeInTheDocument();
+    expect(mocks.setCartItem).toHaveBeenCalledWith(1, 2);
+    expect(mocks.setCartItem.mock.invocationCallOrder[0]).toBeLessThan(
+      mocks.placeCashOrder.mock.invocationCallOrder[0],
+    );
+    expect(onOrdered).toHaveBeenCalledOnce();
+  });
+
+  it("keeps the basket when the checkout API rejects the order", async () => {
+    sessionStorage.setItem("meatify-access-token", "test-token");
+    sessionStorage.setItem("meatify-user", JSON.stringify(session.user));
+    localStorage.setItem("meatify-cart-v1", JSON.stringify(cart));
+    mocks.setCartItem.mockResolvedValue(undefined);
+    mocks.fetchAddresses.mockResolvedValue([address]);
+    mocks.checkServiceability.mockResolvedValue({
+      pincode: "560038",
+      serviceable: true,
+      delivery_fee_paise: 2500,
+      minimum_order_paise: 0,
+      free_delivery_threshold_paise: null,
+      estimated_delivery_minutes: 90,
+      area: "Indiranagar",
+    });
+    mocks.placeCashOrder.mockRejectedValue(new Error("Order failed"));
+    const onOrdered = vi.fn();
+
+    renderCheckoutPanel({ cart, onBack: vi.fn(), onOrdered });
+    await screen.findByLabelText("Saved address");
+    fireEvent.click(await screen.findByRole("button", { name: "Place cash-on-delivery order" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "We couldn't complete that request. Please try again.",
+    );
+    expect(JSON.parse(localStorage.getItem("meatify-cart-v1") || "[]")).toHaveLength(1);
+    expect(onOrdered).not.toHaveBeenCalled();
   });
 
   it("blocks order placement when the selected address is not serviceable", async () => {
@@ -209,8 +295,9 @@ describe("checkout panel", () => {
     });
   });
 
-  it("toggles password visibility and validates password complexity on sign in", async () => {
+  it("toggles password visibility and sends existing passwords to authentication", async () => {
     renderCheckoutPanel({ cart, onBack: vi.fn(), onOrdered: vi.fn() });
+    mocks.loginCustomer.mockReturnValue(new Promise(() => {}));
 
     const passwordInput = screen.getByLabelText("Password");
     expect(passwordInput).toHaveAttribute("type", "password");
@@ -225,9 +312,10 @@ describe("checkout panel", () => {
     fireEvent.change(passwordInput, { target: { value: "weakpass" } });
     fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
 
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Password must be at least 8 characters and include an uppercase letter, a number, and a special character.",
-    );
-    expect(mocks.loginCustomer).not.toHaveBeenCalled();
+    await waitFor(() => expect(mocks.loginCustomer).toHaveBeenCalledWith({
+      email: "cook@example.com",
+      password: "weakpass",
+    }));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 });

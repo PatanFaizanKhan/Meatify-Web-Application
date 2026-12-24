@@ -284,8 +284,6 @@ def checkout(
         raise HTTPException(status_code=409, detail="A product in your cart is no longer available")
 
     subtotal = sum(row.product.price_paise * row.quantity for row in cart_rows)
-    if subtotal < service_area.minimum_order_paise:
-        raise HTTPException(status_code=422, detail="Your cart does not meet the minimum order value")
     delivery_fee = calculate_delivery_fee_paise(service_area, subtotal)
     total = subtotal + delivery_fee
     order_number = f"MF{secrets.token_hex(6).upper()}"

@@ -157,7 +157,6 @@ export interface AdminPincode {
   state: string;
   is_serviceable: boolean;
   delivery_fee_paise: number;
-  minimum_order_paise: number;
   free_delivery_threshold_paise: number | null;
   estimated_delivery_minutes: number | null;
 }

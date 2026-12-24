@@ -3,6 +3,7 @@ import { useState } from "react";
 import {
   adjustInventory,
   assignDelivery,
+  createAdminStaff,
   deleteAdminPincode,
   deleteAdminProductImage,
   saveAdminCategory,
@@ -11,6 +12,7 @@ import {
   fetchAdminSubcategories,
   fetchAdminProductImages,
   fetchAdminProducts,
+  fetchAdminStaff,
   fetchAdminCustomers,
   fetchAdminDashboard,
   fetchAdminInventory,
@@ -28,9 +30,9 @@ import PortalLogin from "./PortalLogin";
 import { categoryImageAltFor, categoryImageFor, categoryImageUrlFor } from "./categoryImages";
 import { clearSession, readStoredUser } from "./session";
 import type { AdminPincode, Category, Product, ProductWrite, Subcategory, User } from "./types";
-import type { CategoryWrite, SubcategoryWrite } from "./api";
+import type { AdminStaffWrite, CategoryWrite, SubcategoryWrite } from "./api";
 
-type AdminTab = "overview" | "categories" | "products" | "orders" | "areas" | "inventory" | "customers";
+type AdminTab = "overview" | "categories" | "products" | "orders" | "areas" | "inventory" | "customers" | "team";
 
 const money = (paise: number) =>
   new Intl.NumberFormat("en-IN", {
@@ -46,7 +48,6 @@ const emptyArea: AdminPincode = {
   state: "Karnataka",
   is_serviceable: true,
   delivery_fee_paise: 0,
-  minimum_order_paise: 0,
   free_delivery_threshold_paise: null,
   estimated_delivery_minutes: null,
 };
@@ -86,6 +87,14 @@ const emptySubcategory: SubcategoryWrite = {
   is_active: true,
 };
 
+const emptyStaff: AdminStaffWrite = {
+  email: "",
+  full_name: "",
+  password: "",
+  phone: null,
+  role: "delivery",
+};
+
 function nextOrderStatuses(status: string, method: string, paymentStatus: string): string[] {
   if (status === "confirmed") {
     return [
@@ -122,6 +131,7 @@ export default function AdminDashboard() {
   const [uploadFile, setUploadFile] = useState<File | null>(null);
   const [deltas, setDeltas] = useState<Record<number, string>>({});
   const [partnerIds, setPartnerIds] = useState<Record<number, string>>({});
+  const [staffDraft, setStaffDraft] = useState<AdminStaffWrite>(emptyStaff);
   const [actionMessage, setActionMessage] = useState("");
   const queryClient = useQueryClient();
   const authorized = user?.role === "admin" || user?.role === "staff";
@@ -132,6 +142,7 @@ export default function AdminDashboard() {
   const areas = useQuery({ queryKey: ["admin-pincodes"], queryFn: fetchAdminPincodes, enabled: authorized });
   const inventory = useQuery({ queryKey: ["admin-inventory"], queryFn: fetchAdminInventory, enabled: authorized });
   const customers = useQuery({ queryKey: ["admin-customers"], queryFn: fetchAdminCustomers, enabled: authorized });
+  const staff = useQuery({ queryKey: ["admin-staff"], queryFn: fetchAdminStaff, enabled: isAdmin });
   const products = useQuery({ queryKey: ["admin-products"], queryFn: fetchAdminProducts, enabled: authorized });
   const categories = useQuery({ queryKey: ["admin-categories"], queryFn: fetchAdminCategories, enabled: authorized });
   const subcategories = useQuery({
@@ -151,6 +162,7 @@ export default function AdminDashboard() {
     void queryClient.invalidateQueries({ queryKey: ["admin-pincodes"] });
     void queryClient.invalidateQueries({ queryKey: ["admin-inventory"] });
     void queryClient.invalidateQueries({ queryKey: ["admin-customers"] });
+    void queryClient.invalidateQueries({ queryKey: ["admin-staff"] });
     void queryClient.invalidateQueries({ queryKey: ["admin-products"] });
     void queryClient.invalidateQueries({ queryKey: ["products"] });
   };
@@ -278,6 +290,14 @@ export default function AdminDashboard() {
       refreshAdminData();
     },
   });
+  const staffChange = useMutation({
+    mutationFn: (payload: AdminStaffWrite) => createAdminStaff(payload),
+    onSuccess: () => {
+      setActionMessage("Team member created.");
+      setStaffDraft(emptyStaff);
+      void queryClient.invalidateQueries({ queryKey: ["admin-staff"] });
+    },
+  });
 
   if (!authorized) {
     return (
@@ -309,7 +329,7 @@ export default function AdminDashboard() {
         <button className="outline-button" onClick={() => { clearSession(); setUser(null); }}>Sign out</button>
       </header>
       <nav className="portal-tabs" aria-label="Admin sections">
-        {(["overview", "categories", "products", "orders", "areas", "inventory", "customers"] as AdminTab[]).map((item) => (
+        {(["overview", "categories", "products", "orders", "areas", "inventory", "customers", ...(isAdmin ? ["team" as const] : [])] as AdminTab[]).map((item) => (
           <button key={item} className={tab === item ? "active" : ""} onClick={() => { setTab(item); setActionMessage(""); }}>
             {item === "areas" ? "Delivery areas" : item}
           </button>
@@ -317,10 +337,10 @@ export default function AdminDashboard() {
       </nav>
 
       {actionMessage && <p className="portal-success" role="status">{actionMessage}</p>}
-      {(dashboard.isError || orders.isError || areas.isError || inventory.isError || customers.isError || products.isError || categories.isError || subcategories.isError) && (
+      {(dashboard.isError || orders.isError || areas.isError || inventory.isError || customers.isError || (isAdmin && staff.isError) || products.isError || categories.isError || subcategories.isError) && (
         <p className="portal-error" role="alert">Some operations data could not be loaded. Check access and try again.</p>
       )}
-      {statusChange.isError || saveArea.isError || removeArea.isError || stockChange.isError || deliveryAssignment.isError || productChange.isError || imageChange.isError || imageUpload.isError || imageRemove.isError || categoryChange.isError || categoryImageUpload.isError || subcategoryChange.isError || subcategoryImageUpload.isError
+      {statusChange.isError || saveArea.isError || removeArea.isError || stockChange.isError || deliveryAssignment.isError || staffChange.isError || productChange.isError || imageChange.isError || imageUpload.isError || imageRemove.isError || categoryChange.isError || categoryImageUpload.isError || subcategoryChange.isError || subcategoryImageUpload.isError
         ? <p className="portal-error" role="alert">That operation failed. Confirm permissions and values, then retry.</p>
         : null}
 
@@ -623,14 +643,18 @@ export default function AdminDashboard() {
                             deliveryAssignment.mutate({ orderId: order.id, partnerId });
                           }
                         }}>
-                          <input
-                            aria-label={`Delivery partner user ID for ${order.order_number}`}
-                            inputMode="numeric"
-                            placeholder="Partner user ID"
+                          <select
+                            aria-label={`Delivery partner for ${order.order_number}`}
                             value={partnerIds[order.id] || ""}
-                            onChange={(event) => setPartnerIds({ ...partnerIds, [order.id]: event.target.value.replace(/\D/g, "") })}
-                          />
-                          <button className="outline-button" disabled={deliveryAssignment.isPending}>Assign</button>
+                            onChange={(event) => setPartnerIds({ ...partnerIds, [order.id]: event.target.value })}
+                            required
+                          >
+                            <option value="">Select partner</option>
+                            {staff.data?.filter((member) => member.role === "delivery").map((partner) => (
+                              <option key={partner.id} value={partner.id}>{partner.full_name} · {partner.email}</option>
+                            ))}
+                          </select>
+                          <button className="outline-button" disabled={deliveryAssignment.isPending || !partnerIds[order.id]}>Assign</button>
                         </form>
                       )}</td>
                     </tr>
@@ -652,7 +676,6 @@ export default function AdminDashboard() {
               <label>City<input value={areaDraft.city} onChange={(event) => setAreaDraft({ ...areaDraft, city: event.target.value })} required /></label>
               <label>State<input value={areaDraft.state} onChange={(event) => setAreaDraft({ ...areaDraft, state: event.target.value })} required /></label>
               <label>Delivery fee (paise)<input type="number" min="0" value={areaDraft.delivery_fee_paise} onChange={(event) => setAreaDraft({ ...areaDraft, delivery_fee_paise: Number(event.target.value) })} required /></label>
-              <label>Minimum (paise)<input type="number" min="0" value={areaDraft.minimum_order_paise} onChange={(event) => setAreaDraft({ ...areaDraft, minimum_order_paise: Number(event.target.value) })} required /></label>
               <label>Free threshold (paise)<input type="number" min="0" value={areaDraft.free_delivery_threshold_paise ?? ""} onChange={(event) => setAreaDraft({ ...areaDraft, free_delivery_threshold_paise: event.target.value ? Number(event.target.value) : null })} /></label>
               <label>Estimate (minutes)<input type="number" min="1" value={areaDraft.estimated_delivery_minutes ?? ""} onChange={(event) => setAreaDraft({ ...areaDraft, estimated_delivery_minutes: event.target.value ? Number(event.target.value) : null })} /></label>
               <label className="portal-checkbox"><input type="checkbox" checked={areaDraft.is_serviceable} onChange={(event) => setAreaDraft({ ...areaDraft, is_serviceable: event.target.checked })} /> Serviceable</label>
@@ -664,12 +687,12 @@ export default function AdminDashboard() {
           )}
           {areas.isPending ? <p role="status">Loading delivery areas...</p> : (
             <div className="portal-table-wrap"><table className="portal-table">
-              <thead><tr><th>PIN / locality</th><th>Service</th><th>Fee / minimum</th><th>Free threshold / estimate</th><th>Actions</th></tr></thead>
+              <thead><tr><th>PIN / locality</th><th>Service</th><th>Delivery fee</th><th>Free threshold / estimate</th><th>Actions</th></tr></thead>
               <tbody>{areas.data?.map((area) => (
                 <tr key={area.pincode}>
                   <td><strong>{area.pincode}</strong><small>{area.area}, {area.city}</small></td>
                   <td><span className="status-pill">{area.is_serviceable ? "active" : "inactive"}</span></td>
-                  <td>{money(area.delivery_fee_paise)}<small>Minimum {money(area.minimum_order_paise)}</small></td>
+                  <td>{money(area.delivery_fee_paise)}</td>
                   <td>{area.free_delivery_threshold_paise === null ? "—" : money(area.free_delivery_threshold_paise)}<small>{area.estimated_delivery_minutes ? `${area.estimated_delivery_minutes} min` : "No estimate"}</small></td>
                   <td>{isAdmin && <div className="portal-row-actions">
                     <button className="outline-button" onClick={() => editArea(area)}>Edit</button>
@@ -716,6 +739,42 @@ export default function AdminDashboard() {
               <thead><tr><th>Name</th><th>Email</th><th>Phone</th><th>Account role</th></tr></thead>
               <tbody>{customers.data?.map((customer) => (
                 <tr key={customer.id}><td>{customer.full_name}</td><td>{customer.email}</td><td>{customer.phone || "—"}</td><td>{customer.role}</td></tr>
+              ))}</tbody>
+            </table></div>
+          )}
+        </section>
+      )}
+      {tab === "team" && isAdmin && (
+        <section className="portal-section">
+          <h2>Team access</h2>
+          <p>Create staff and delivery accounts. Share passwords with team members through a secure channel.</p>
+          <form className="area-editor product-editor" onSubmit={(event) => {
+            event.preventDefault();
+            setActionMessage("");
+            staffChange.mutate({
+              ...staffDraft,
+              email: staffDraft.email.trim().toLowerCase(),
+              phone: staffDraft.phone?.trim() || null,
+            });
+          }}>
+            <label>Full name<input value={staffDraft.full_name} onChange={(event) => setStaffDraft({ ...staffDraft, full_name: event.target.value })} minLength={2} maxLength={120} required /></label>
+            <label>Email<input type="email" autoComplete="email" value={staffDraft.email} onChange={(event) => setStaffDraft({ ...staffDraft, email: event.target.value })} required /></label>
+            <label>Temporary password<input type="password" autoComplete="new-password" value={staffDraft.password} onChange={(event) => setStaffDraft({ ...staffDraft, password: event.target.value })} minLength={12} maxLength={128} required /></label>
+            <label>Phone (optional)<input type="tel" value={staffDraft.phone ?? ""} onChange={(event) => setStaffDraft({ ...staffDraft, phone: event.target.value || null })} pattern="\+?[0-9]{10,15}" /></label>
+            <label>Role<select value={staffDraft.role} onChange={(event) => {
+              const role = event.target.value;
+              if (role === "staff" || role === "delivery") setStaffDraft({ ...staffDraft, role });
+            }}>
+              <option value="delivery">Delivery partner</option>
+              <option value="staff">Operations staff</option>
+            </select></label>
+            <button className="primary-button" disabled={staffChange.isPending}>{staffChange.isPending ? "Creating account..." : "Create team account"}</button>
+          </form>
+          {staff.isPending ? <p role="status">Loading team...</p> : (
+            <div className="portal-table-wrap"><table className="portal-table">
+              <thead><tr><th>Name</th><th>Email</th><th>Phone</th><th>Role</th></tr></thead>
+              <tbody>{staff.data?.map((member) => (
+                <tr key={member.id}><td>{member.full_name}</td><td>{member.email}</td><td>{member.phone || "—"}</td><td>{member.role === "delivery" ? "Delivery partner" : "Operations staff"}</td></tr>
               ))}</tbody>
             </table></div>
           )}

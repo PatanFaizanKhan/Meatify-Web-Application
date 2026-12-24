@@ -33,9 +33,9 @@ def test_seed_creates_unique_subcategories_and_only_maps_available_cut_photos(mo
             categories_by_slug = {item.slug: item.image_url for item in categories}
             assert categories_by_slug == {
                 "chicken": "/product-images/chicken-breast.jpg",
-                "mutton": "/product-images/goat-curry.jpg",
+                "mutton": "/product-images/mutton-curry-cuts.jpg",
                 "seafood": "/product-images/pomfret.png",
-                "eggs": "/product-images/white-eggs.jpg",
+                "eggs": "/product-images/classic-eggs.jpg",
             }
             assert len(subcategories) == 12
             assert all(
@@ -46,14 +46,21 @@ def test_seed_creates_unique_subcategories_and_only_maps_available_cut_photos(mo
                 (item.category.slug, item.name): item.image_url
                 for item in subcategories
             }
-            assert all(
-                subcategories_by_name[("mutton", name)] == "/product-images/goat-curry.jpg"
-                for name in ("Boneless Mutton", "Mutton Curry Cuts", "Special Mutton Cuts")
-            )
-            assert subcategories_by_name[("chicken", "Special Chicken Cuts")] == "/placeholders/chicken.svg"
+            assert subcategories_by_name[("mutton", "Boneless Mutton")] == "/product-images/mutton-boneless.jpg"
+            assert subcategories_by_name[("mutton", "Mutton Curry Cuts")] == "/product-images/mutton-curry-cuts.jpg"
+            assert subcategories_by_name[("mutton", "Special Mutton Cuts")] == "/product-images/mutton-special-cuts.jpg"
+            assert subcategories_by_name[("chicken", "Special Chicken Cuts")] == "/product-images/chicken-drumsticks.jpg"
             assert subcategories_by_name[("seafood", "Fish")] == "/product-images/pomfret.png"
             assert subcategories_by_name[("seafood", "Prawns")] == "/product-images/prawns.jpg"
             assert subcategories_by_name[("seafood", "Other Seafood")] == "/product-images/crab.jpg"
+            assert subcategories_by_name[("eggs", "Farm Fresh Classic Eggs")] == "/product-images/classic-eggs.jpg"
+            for category_slug in ("chicken", "mutton", "seafood", "eggs"):
+                image_urls = {
+                    subcategory.image_url
+                    for subcategory in subcategories
+                    if subcategory.category.slug == category_slug
+                }
+                assert len(image_urls) == 3
             assert all(
                 item.image_url or item.subcategory_image_url or item.category.image_url
                 for item in products
@@ -67,28 +74,54 @@ def test_seed_creates_unique_subcategories_and_only_maps_available_cut_photos(mo
             assert products_by_slug["chicken-curry-cut"].image_url == "/product-images/chicken-pieces.jpg"
             assert products_by_slug["boneless-chicken-breast"].image_url == "/product-images/chicken-breast.jpg"
             assert products_by_slug["chicken-lollipop"].image_url == ""
-            assert products_by_slug["boneless-mutton-cubes"].image_url == ""
+            assert products_by_slug["premium-mutton-curry-cut"].image_url == "/product-images/mutton-curry-cuts.jpg"
+            assert products_by_slug["boneless-mutton-cubes"].image_url == "/product-images/mutton-boneless.jpg"
             assert sum(item.is_active and bool(item.image_url) for item in products) >= 12
 
         with testing_session.begin() as db:
             mutton = db.query(Category).filter_by(slug="mutton").one()
-            mutton.image_url = "/placeholders/mutton.svg"
+            mutton.image_url = "/product-images/goat-curry.jpg"
+            db.query(Product).filter_by(slug="premium-mutton-curry-cut").one().image_url = (
+                "/product-images/goat-curry.jpg"
+            )
             for subcategory in db.query(Subcategory).filter(
                 Subcategory.category_id == mutton.id
             ):
-                subcategory.image_url = "/placeholders/mutton.svg"
+                subcategory.image_url = "/product-images/goat-curry.jpg"
+            eggs = db.query(Category).filter_by(slug="eggs").one()
+            eggs.image_url = "/product-images/white-eggs.jpg"
+            classic_eggs = db.query(Subcategory).filter_by(
+                category_id=eggs.id,
+                name="Farm Fresh Classic Eggs",
+            ).one()
+            classic_eggs.image_url = "/product-images/white-eggs.jpg"
 
         seed_module.seed()
 
         with testing_session() as db:
             mutton = db.query(Category).filter_by(slug="mutton").one()
-            assert mutton.image_url == "/product-images/goat-curry.jpg"
-            assert all(
-                subcategory.image_url == "/product-images/goat-curry.jpg"
+            assert mutton.image_url == "/product-images/mutton-curry-cuts.jpg"
+            assert db.query(Product).filter_by(slug="premium-mutton-curry-cut").one().image_url == (
+                "/product-images/mutton-curry-cuts.jpg"
+            )
+            subcategories_by_name = {
+                subcategory.name: subcategory.image_url
                 for subcategory in db.query(Subcategory).filter(
                     Subcategory.category_id == mutton.id
                 )
-            )
+            }
+            assert subcategories_by_name == {
+                "Boneless Mutton": "/product-images/mutton-boneless.jpg",
+                "Mutton Curry Cuts": "/product-images/mutton-curry-cuts.jpg",
+                "Special Mutton Cuts": "/product-images/mutton-special-cuts.jpg",
+            }
+            eggs = db.query(Category).filter_by(slug="eggs").one()
+            classic_eggs = db.query(Subcategory).filter_by(
+                category_id=eggs.id,
+                name="Farm Fresh Classic Eggs",
+            ).one()
+            assert eggs.image_url == "/product-images/classic-eggs.jpg"
+            assert classic_eggs.image_url == "/product-images/classic-eggs.jpg"
     finally:
         Base.metadata.drop_all(bind=engine)
         engine.dispose()

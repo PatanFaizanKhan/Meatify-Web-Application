@@ -5,9 +5,11 @@ import pytest
     ("image_path", "content_type"),
     [
         ("/product-images/chicken-breast.jpg", "image/jpeg"),
-        ("/product-images/goat-curry.jpg", "image/jpeg"),
+        ("/product-images/mutton-boneless.jpg", "image/jpeg"),
+        ("/product-images/mutton-curry-cuts.jpg", "image/jpeg"),
+        ("/product-images/mutton-special-cuts.jpg", "image/jpeg"),
         ("/product-images/pomfret.png", "image/png"),
-        ("/product-images/white-eggs.jpg", "image/jpeg"),
+        ("/product-images/classic-eggs.jpg", "image/jpeg"),
     ],
 )
 def test_category_photos_are_served(client, image_path, content_type):

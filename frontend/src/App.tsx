@@ -227,10 +227,7 @@ function App() {
     const quoteMessage = result.delivery_fee_paise === 0
       ? " Your delivery is free."
       : ` Delivery is ${money(result.delivery_fee_paise ?? 0)}.`;
-    const minimumMessage = subtotal < (result.minimum_order_paise ?? 0)
-      ? ` Your current basket is below the ${money(result.minimum_order_paise ?? 0)} minimum.`
-      : "";
-    setLocationMessage(`Good news — we deliver to ${resolvedArea} (${result.pincode}).${quoteMessage}${minimumMessage}`);
+    setLocationMessage(`Good news — we deliver to ${resolvedArea} (${result.pincode}).${quoteMessage}`);
   }
 
   async function submitPincode(event: React.FormEvent<HTMLFormElement>) {
@@ -355,7 +352,7 @@ function App() {
           <div className="header-actions">
             <a
               className="account-button"
-              href="/account"
+              href={user ? "/account" : "/login"}
               aria-label={user ? "My account and orders" : "Login to your account"}
             >
               <UserRound size={18} /><span>{user ? "My account" : "Login"}</span>

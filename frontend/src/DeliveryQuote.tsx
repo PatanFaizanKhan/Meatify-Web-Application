@@ -57,8 +57,6 @@ export default function DeliveryQuote({ pincode, subtotalPaise, onChoosePincode 
   }
 
   const deliveryFee = quote.data.delivery_fee_paise ?? 0;
-  const minimum = quote.data.minimum_order_paise ?? 0;
-  const belowMinimum = subtotalPaise < minimum;
   const threshold = quote.data.free_delivery_threshold_paise;
 
   return (
@@ -67,15 +65,10 @@ export default function DeliveryQuote({ pincode, subtotalPaise, onChoosePincode 
         <span>Delivery to {quote.data.area || pincode}</span>
         <strong>{deliveryFee === 0 ? "Free" : money(deliveryFee)}</strong>
       </div>
-      {belowMinimum && (
-        <p className="delivery-quote-warning">
-          Add {money(minimum - subtotalPaise)} to meet the {money(minimum)} minimum order.
-        </p>
-      )}
-      {!belowMinimum && threshold !== null && threshold !== undefined && subtotalPaise < threshold && (
+      {threshold !== null && threshold !== undefined && subtotalPaise < threshold && (
         <p>Add {money(threshold - subtotalPaise)} more for free delivery.</p>
       )}
-      {!belowMinimum && threshold !== null && threshold !== undefined && subtotalPaise >= threshold && (
+      {threshold !== null && threshold !== undefined && subtotalPaise >= threshold && (
         <p>Free delivery applied.</p>
       )}
       {quote.data.estimated_delivery_minutes && (

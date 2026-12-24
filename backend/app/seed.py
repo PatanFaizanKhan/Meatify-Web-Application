@@ -20,11 +20,11 @@ CATEGORY_PLACEHOLDERS = {
 CATEGORY_IMAGE_DEFAULTS = {
     "chicken": ("/product-images/chicken-breast.jpg", "Raw chicken breast"),
     "mutton": (
-        "/product-images/goat-curry.jpg",
-        "Goat curry; representative mutton category photo",
+        "/product-images/mutton-curry-cuts.jpg",
+        "Fresh raw lamb and mutton cuts",
     ),
     "seafood": ("/product-images/pomfret.png", "Fresh pomfret fish"),
-    "eggs": ("/product-images/white-eggs.jpg", "White eggs in a carton"),
+    "eggs": ("/product-images/classic-eggs.jpg", "Fresh white eggs clearly shown in a carton"),
 }
 SUBCATEGORY_IMAGE_DEFAULTS = {
     ("chicken", "Boneless Chicken"): (
@@ -36,20 +36,20 @@ SUBCATEGORY_IMAGE_DEFAULTS = {
         "Raw diced chicken pieces; representative curry-cut photo",
     ),
     ("chicken", "Special Chicken Cuts"): (
-        "/placeholders/chicken.svg",
-        "Exact photo for all special chicken cuts pending",
+        "/product-images/chicken-drumsticks.jpg",
+        "Fresh raw chicken drumsticks",
     ),
     ("mutton", "Boneless Mutton"): (
-        "/product-images/goat-curry.jpg",
-        "Goat curry; representative goat-meat category photo",
+        "/product-images/mutton-boneless.jpg",
+        "Fresh raw boneless lamb slices",
     ),
     ("mutton", "Mutton Curry Cuts"): (
-        "/product-images/goat-curry.jpg",
-        "Goat curry; representative goat-meat category photo",
+        "/product-images/mutton-curry-cuts.jpg",
+        "Fresh raw bone-in lamb cuts",
     ),
     ("mutton", "Special Mutton Cuts"): (
-        "/product-images/goat-curry.jpg",
-        "Goat curry; representative goat-meat category photo",
+        "/product-images/mutton-special-cuts.jpg",
+        "Fresh raw lamb ribs",
     ),
     ("seafood", "Fish"): (
         "/product-images/pomfret.png",
@@ -72,21 +72,41 @@ SUBCATEGORY_IMAGE_DEFAULTS = {
         "Farm eggs in a straw nest; representative country-egg photo",
     ),
     ("eggs", "Farm Fresh Classic Eggs"): (
-        "/product-images/white-eggs.jpg",
-        "White eggs in a carton",
+        "/product-images/classic-eggs.jpg",
+        "Fresh white eggs clearly shown in a carton",
     ),
+}
+LEGACY_CATEGORY_IMAGE_URLS = {
+    ("mutton", "/product-images/goat-curry.jpg"),
+    ("mutton", "/product-images/mutton-lamb-chops.jpg"),
+    ("eggs", "/product-images/white-eggs.jpg"),
+}
+LEGACY_SUBCATEGORY_IMAGE_URLS = {
+    ("mutton", "Boneless Mutton", "/product-images/goat-curry.jpg"),
+    ("mutton", "Mutton Curry Cuts", "/product-images/goat-curry.jpg"),
+    ("mutton", "Special Mutton Cuts", "/product-images/goat-curry.jpg"),
+    ("mutton", "Boneless Mutton", "/product-images/mutton-lamb-chops.jpg"),
+    ("mutton", "Mutton Curry Cuts", "/product-images/mutton-lamb-chops.jpg"),
+    ("mutton", "Special Mutton Cuts", "/product-images/mutton-lamb-chops.jpg"),
+    ("eggs", "Farm Fresh Classic Eggs", "/product-images/white-eggs.jpg"),
+}
+LEGACY_MUTTON_PRODUCT_IMAGE_URLS = {
+    "/product-images/goat-curry.jpg",
+    "/product-images/mutton-lamb-chops.jpg",
 }
 PRODUCT_IMAGE_DEFAULTS = {
     "chicken-curry-cut": "/product-images/chicken-pieces.jpg",
     "boneless-chicken-breast": "/product-images/chicken-breast.jpg",
     "chicken-drumsticks": "/product-images/chicken-drumsticks.jpg",
     "chicken-keema": "/product-images/chicken-mince.jpg",
+    "premium-mutton-curry-cut": "/product-images/mutton-curry-cuts.jpg",
+    "boneless-mutton-cubes": "/product-images/mutton-boneless.jpg",
     "mutton-keema": "/product-images/mutton-mince.jpg",
     "fresh-rohu-steak": "/product-images/rohu-steaks.jpg",
     "whole-cleaned-prawns": "/product-images/peeled-prawns.jpg",
     "seer-fish-steaks": "/product-images/seer-fish-steaks.jpg",
     "white-pomfret-curry-cut": "/product-images/pomfret-curry-cut.jpg",
-    "farm-fresh-white-eggs": "/product-images/white-eggs.jpg",
+    "farm-fresh-white-eggs": "/product-images/classic-eggs.jpg",
     "country-eggs": "/product-images/country-eggs-nest.jpg",
     "free-range-brown-eggs": "/product-images/brown-eggs.jpg",
 }
@@ -95,12 +115,14 @@ PRODUCT_IMAGE_GROUP_DEFAULTS = {
     "boneless-chicken-breast": "/product-images/chicken-breast.jpg",
     "chicken-drumsticks": "/product-images/chicken-drumsticks.jpg",
     "chicken-keema": "/product-images/chicken-mince.jpg",
+    "mutton-curry-with-bone": "/product-images/mutton-curry-cuts.jpg",
+    "mutton-boneless-cubes": "/product-images/mutton-boneless.jpg",
     "mutton-keema": "/product-images/mutton-mince.jpg",
     "rohu-steaks": "/product-images/rohu-steaks.jpg",
     "peeled-deveined-prawns": "/product-images/peeled-prawns.jpg",
     "seer-fish-steaks": "/product-images/seer-fish-steaks.jpg",
     "pomfret-curry-cut": "/product-images/pomfret-curry-cut.jpg",
-    "farm-fresh-classic-eggs": "/product-images/white-eggs.jpg",
+    "farm-fresh-classic-eggs": "/product-images/classic-eggs.jpg",
     "country-eggs-pack": "/product-images/country-eggs-nest.jpg",
     "brown-eggs": "/product-images/brown-eggs.jpg",
 }
@@ -328,10 +350,7 @@ def seed() -> None:
             elif (
                 not category.image_url
                 or category.image_url == CATEGORY_PLACEHOLDERS[slug]
-                or (
-                    slug == "mutton"
-                    and category.image_url == "/product-images/mutton-lamb-chops.jpg"
-                )
+                or (slug, category.image_url) in LEGACY_CATEGORY_IMAGE_URLS
             ):
                 category.image_url = image_url
                 category.image_alt = image_alt
@@ -361,6 +380,16 @@ def seed() -> None:
                 product.description = description
                 product.sort_order = order
                 if product.image_url == image:
+                    product.image_url = default_image
+                elif (
+                    slug == "farm-fresh-white-eggs"
+                    and product.image_url == "/product-images/white-eggs.jpg"
+                ):
+                    product.image_url = default_image
+                elif (
+                    category_slug == "mutton"
+                    and product.image_url in LEGACY_MUTTON_PRODUCT_IMAGE_URLS
+                ):
                     product.image_url = default_image
                 elif not product.image_url and default_image:
                     product.image_url = default_image
@@ -404,7 +433,14 @@ def seed() -> None:
                     existing_legacy.name = name
                     existing_legacy.subcategory = legacy[1]
                     existing_legacy.variation_group = legacy[3]
-                    if not existing_legacy.image_url and default_image:
+                    if (
+                        not existing_legacy.image_url
+                        or existing_legacy.image_url in LEGACY_MUTTON_PRODUCT_IMAGE_URLS
+                        or (
+                            group_slug == "farm-fresh-classic-eggs"
+                            and existing_legacy.image_url == "/product-images/white-eggs.jpg"
+                        )
+                    ):
                         existing_legacy.image_url = default_image
                     existing_legacy.unit_label = (
                         f"Pack of {unit.split()[-1]}"
@@ -478,9 +514,10 @@ def seed() -> None:
                     not subcategory.image_url
                     or subcategory.image_url.startswith("/placeholders/")
                     or (
-                        category_slug == "mutton"
-                        and subcategory.image_url == "/product-images/mutton-lamb-chops.jpg"
-                    )
+                        category_slug,
+                        product.subcategory,
+                        subcategory.image_url,
+                    ) in LEGACY_SUBCATEGORY_IMAGE_URLS
                     or (
                         category_slug == "chicken"
                         and product.subcategory == "Special Chicken Cuts"
@@ -498,13 +535,18 @@ def seed() -> None:
         db.flush()
 
         for pincode, area, fee, minimum in SERVICE_AREAS:
-            if db.scalar(select(ServiceablePincode.id).where(ServiceablePincode.pincode == pincode)) is None:
+            service_area = db.scalar(
+                select(ServiceablePincode).where(ServiceablePincode.pincode == pincode)
+            )
+            if service_area is None:
                 db.add(ServiceablePincode(
                     pincode=pincode,
                     area=area,
                     delivery_fee_paise=fee,
-                    minimum_order_paise=minimum,
+                    minimum_order_paise=0,
                 ))
+            else:
+                service_area.minimum_order_paise = 0
 
 
 if __name__ == "__main__":

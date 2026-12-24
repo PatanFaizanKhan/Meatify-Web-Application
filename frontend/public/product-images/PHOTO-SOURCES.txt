@@ -65,9 +65,33 @@ goat-curry.jpg
   https://www.flickr.com/photos/10559879@N00/2110182644
   "Goat Curry, rice and naan - Jaipur Curry Bar AUD9.50" by avlxyz, licensed under CC BY-SA 2.0:
   https://creativecommons.org/licenses/by-sa/2.0/
-  Used as a representative goat-mutton category photo.
+  Legacy asset only; it depicts a cooked dish and is no longer used for catalog images.
+
+mutton-boneless.jpg
+  https://www.flickr.com/photos/10559879@N00/3153837015
+  "Meats - Ba Yu Ren Jia Chongqing Hotpot" by avlxyz, licensed under CC BY-SA 2.0:
+  https://creativecommons.org/licenses/by-sa/2.0/
+  Raw lamb slices shown for the Boneless Mutton subcategory.
+
+mutton-curry-cuts.jpg
+  https://www.flickr.com/photos/34883952@N02/4853535661
+  "Lamb Chops in a bowl" by Stuart Webster, licensed under CC BY 2.0:
+  https://creativecommons.org/licenses/by/2.0/
+  Raw bone-in lamb cuts shown for the Mutton Curry Cuts subcategory and category card.
+
+mutton-special-cuts.jpg
+  https://www.flickr.com/photos/11677434@N04/12214401484
+  "lamb ribs" by gagilas, licensed under CC BY-SA 2.0:
+  https://creativecommons.org/licenses/by-sa/2.0/
+  Raw lamb ribs shown for the Special Mutton Cuts subcategory.
+
+classic-eggs.jpg
+  Cropped from white-eggs.jpg to give the white eggs a clear, prominent square presentation.
+  Original photo:
+  https://www.pexels.com/photo/a-tray-of-white-eggs-on-white-table-6845644/
+  Used for Farm Fresh Classic Eggs.
 
 Important accuracy notes
-  The mutton category uses a verified goat-curry photo; it is representative food photography, not a raw-cut or exact-cut image.
-  Special Chicken Cuts uses a placeholder because its products need different photos.
-  Chicken Lollipop and the goat-specific Mutton Curry Cut/Boneless Mutton Cubes do not have verified matching raw photos, so those product cards use category placeholders instead of unrelated images.
+  The three mutton subcategories use distinct raw lamb photographs; no cooked mutton image is used.
+  Special Chicken Cuts uses a distinct raw drumstick photograph.
+  Chicken Lollipop has no verified matching raw photo, so its product card uses a placeholder instead of an unrelated prepared-food image.

@@ -142,7 +142,7 @@ def _to_serviceability_read(record: ServiceablePincode, subtotal_paise: int) -> 
             if record.is_serviceable
             else None
         ),
-        minimum_order_paise=record.minimum_order_paise,
+        minimum_order_paise=0,
         free_delivery_threshold_paise=record.free_delivery_threshold_paise,
         estimated_delivery_minutes=record.estimated_delivery_minutes,
     )

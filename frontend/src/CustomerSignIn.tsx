@@ -41,7 +41,7 @@ export default function CustomerSignIn({ onAuthenticated }: Props) {
 
   async function submitCredentials(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const passwordError = validatePassword(password);
+    const passwordError = creatingAccount ? validatePassword(password) : null;
     if (passwordError) {
       setMessage(passwordError);
       return;
@@ -81,7 +81,7 @@ export default function CustomerSignIn({ onAuthenticated }: Props) {
             <input
               type={showPassword ? "text" : "password"}
               autoComplete={creatingAccount ? "new-password" : "current-password"}
-              minLength={8}
+              minLength={creatingAccount ? 8 : undefined}
               maxLength={128}
               value={password}
               onChange={(event) => setPassword(event.target.value)}
@@ -98,7 +98,7 @@ export default function CustomerSignIn({ onAuthenticated }: Props) {
             </button>
           </div>
         </label>
-        <p className="password-hint">At least 8 characters with 1 uppercase letter, 1 number, and 1 special character.</p>
+        {creatingAccount && <p className="password-hint">At least 8 characters with 1 uppercase letter, 1 number, and 1 special character.</p>}
         {message && <p className="checkout-error" role="alert">{message}</p>}
         <button className="primary-button checkout-button" disabled={busy}>
           {busy ? "Please wait..." : creatingAccount ? "Create account" : "Sign in"}

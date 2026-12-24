@@ -39,6 +39,7 @@ const initialAddress = (): AddressWrite => ({
 export default function CheckoutPanel({ cart, onBack, onOrdered }: Props) {
   const [user, setUser] = useState<User | null>(readStoredUser);
   const [addresses, setAddresses] = useState<Address[]>([]);
+  const [addressesLoaded, setAddressesLoaded] = useState(false);
   const [selectedAddressId, setSelectedAddressId] = useState("");
   const [addingAddress, setAddingAddress] = useState(false);
   const [address, setAddress] = useState<AddressWrite>(initialAddress);
@@ -51,13 +52,11 @@ export default function CheckoutPanel({ cart, onBack, onOrdered }: Props) {
     ? address.pincode
     : selectedAddress?.pincode || address.pincode;
   const quote = useDeliveryQuote(deliveryPincode, subtotal);
-  const canPlaceOrder = Boolean(
-    quote.data?.serviceable &&
-    subtotal >= (quote.data.minimum_order_paise ?? 0),
-  );
+  const canPlaceOrder = Boolean(quote.data?.serviceable);
 
   useEffect(() => {
     if (!user) return;
+    setAddressesLoaded(false);
     setAddress((current) => ({
       ...current,
       recipient_name: current.recipient_name || user.full_name,
@@ -68,10 +67,12 @@ export default function CheckoutPanel({ cart, onBack, onOrdered }: Props) {
         setAddresses(saved);
         if (saved.length) setSelectedAddressId(String(saved[0].id));
         else setAddingAddress(true);
+        setAddressesLoaded(true);
       })
       .catch((error: unknown) => {
         setAddingAddress(true);
         setMessage(errorMessage(error));
+        setAddressesLoaded(true);
       });
   }, [user]);
 
@@ -83,15 +84,21 @@ export default function CheckoutPanel({ cart, onBack, onOrdered }: Props) {
 
   async function handleCustomerAuthenticated(session: AuthSession) {
     saveAuthenticatedSession(session);
-    for (const item of cart) await setCartItem(item.product.id, item.quantity);
   }
 
   async function submitOrder(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!user) return;
+    if (cart.length === 0) {
+      setMessage("Your basket is empty. Add products before placing an order.");
+      return;
+    }
     setBusy(true);
     setMessage("");
     try {
+      for (const item of cart) {
+        await setCartItem(item.product.id, item.quantity);
+      }
       let addressId = Number(selectedAddressId);
       let pincode = addresses.find((item) => item.id === addressId)?.pincode || "";
       if (addingAddress || !addressId) {
@@ -166,7 +173,7 @@ export default function CheckoutPanel({ cart, onBack, onOrdered }: Props) {
               <label>PIN code<input inputMode="numeric" pattern="[0-9]{6}" maxLength={6} value={address.pincode} onChange={(event) => updateAddress("pincode", event.target.value.replace(/\D/g, ""))} required /></label>
               {message && <p className="checkout-error" role="alert">{message}</p>}
               <p className="checkout-payment-note">Cash on delivery. Online payment is not available in this checkout yet.</p>
-              <button className="primary-button checkout-button" disabled={busy || cart.length === 0 || !canPlaceOrder}>
+              <button className="primary-button checkout-button" disabled={busy || !addressesLoaded || cart.length === 0 || !canPlaceOrder}>
                 {busy ? "Placing order..." : "Save address and place order"}
               </button>
             </form>
@@ -175,7 +182,7 @@ export default function CheckoutPanel({ cart, onBack, onOrdered }: Props) {
             <form onSubmit={submitOrder}>
               {message && <p className="checkout-error" role="alert">{message}</p>}
               <p className="checkout-payment-note">Cash on delivery. Online payment is not available in this checkout yet.</p>
-              <button className="primary-button checkout-button" disabled={busy || cart.length === 0 || !canPlaceOrder}>
+              <button className="primary-button checkout-button" disabled={busy || !addressesLoaded || cart.length === 0 || !canPlaceOrder}>
                 {busy ? "Placing order..." : "Place cash-on-delivery order"}
               </button>
             </form>

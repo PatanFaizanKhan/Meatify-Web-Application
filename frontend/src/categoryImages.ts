@@ -4,16 +4,16 @@ const CATEGORY_PHOTOS: Record<string, { url: string; alt: string }> = {
     alt: "Raw chicken breast",
   },
   mutton: {
-    url: "/product-images/goat-curry.jpg",
-    alt: "Goat curry; representative mutton category photo",
+    url: "/product-images/mutton-curry-cuts.jpg",
+    alt: "Fresh raw lamb and mutton cuts",
   },
   seafood: {
     url: "/product-images/pomfret.png",
     alt: "Fresh pomfret fish",
   },
   eggs: {
-    url: "/product-images/white-eggs.jpg",
-    alt: "White eggs in a carton",
+    url: "/product-images/classic-eggs.jpg",
+    alt: "Fresh white eggs clearly shown in a carton",
   },
 };
 
