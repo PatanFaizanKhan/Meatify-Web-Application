@@ -89,15 +89,20 @@ function renderApp() {
 }
 
 describe("customer storefront", () => {
-  it("shows the brand and delivery selector together at the top left", async () => {
+  it("keeps delivery on the left and centers the tagline beside the brand", async () => {
     renderApp();
 
     const brand = screen.getByRole("link", { name: "MEATIFY home" });
     const announcement = brand.closest(".announcement");
 
     expect(announcement).not.toBeNull();
-    expect(announcement).toContainElement(screen.getByRole("button", { name: "Choose your area" }));
-    expect(announcement?.querySelectorAll(".brand-logo")).toHaveLength(1);
+    expect(announcement?.querySelector(".announcement-left")).toContainElement(
+      screen.getByRole("button", { name: "Choose your area" }),
+    );
+    expect(announcement?.querySelector(".announcement-center")).toContainElement(brand);
+    expect(announcement?.querySelector(".announcement-center")).toContainElement(
+      screen.getByText("FRESH CUTS. THOUGHTFULLY SOURCED."),
+    );
     expect(document.querySelector(".site-header .brand-logo")).toBeNull();
   });
 

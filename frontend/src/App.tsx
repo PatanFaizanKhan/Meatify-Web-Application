@@ -385,11 +385,7 @@ function App() {
   return (
     <div className="min-h-screen bg-cream text-ink">
       <div className="announcement">
-        <div className="announcement-branding">
-          <a className="brand" href="#" aria-label="MEATIFY home">
-            <img className="brand-logo" src="/meatify-logo.svg" alt="" />
-            <span className="brand-word">MEATIFY<span className="brand-period">.</span><small>FRESHNESS, DELIVERED</small></span>
-          </a>
+        <div className="announcement-left">
           <button
             className="header-location"
             onClick={() => { setPinInput(pincode); setLocationOpen(true); setLocationMessage(""); }}
@@ -400,7 +396,13 @@ function App() {
             <ChevronDown size={13} />
           </button>
         </div>
-        <span className="announcement-message">FRESH CUTS. THOUGHTFULLY SOURCED.</span>
+        <div className="announcement-center">
+          <span className="announcement-message">FRESH CUTS. THOUGHTFULLY SOURCED.</span>
+          <a className="brand announcement-brand" href="#" aria-label="MEATIFY home">
+            <img className="brand-logo" src="/meatify-logo.svg" alt="" />
+            <span className="brand-word">MEATIFY<span className="brand-period">.</span><small>FRESHNESS, DELIVERED</small></span>
+          </a>
+        </div>
         <span className="announcement-right"><Truck size={14} /> Delivery across Bangalore</span>
       </div>
       <header className="site-header">
