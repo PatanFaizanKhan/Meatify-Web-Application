@@ -89,20 +89,21 @@ function renderApp() {
 }
 
 describe("customer storefront", () => {
-  it("keeps delivery on the left and centers the tagline beside the brand", async () => {
+  it("shows the brand in the top bar and delivery before category navigation", async () => {
     renderApp();
 
     const brand = screen.getByRole("link", { name: "MEATIFY home" });
     const announcement = brand.closest(".announcement");
+    const headerInner = document.querySelector(".header-inner");
+    const deliveryButton = screen.getByRole("button", { name: "Choose your area" });
 
     expect(announcement).not.toBeNull();
-    expect(announcement?.querySelector(".announcement-left")).toContainElement(
-      screen.getByRole("button", { name: "Choose your area" }),
-    );
-    expect(announcement?.querySelector(".announcement-center")).toContainElement(brand);
+    expect(announcement).toContainElement(brand);
     expect(announcement?.querySelector(".announcement-center")).toContainElement(
       screen.getByText("FRESH CUTS. THOUGHTFULLY SOURCED."),
     );
+    expect(headerInner?.firstElementChild).toBe(deliveryButton);
+    expect(headerInner).toContainElement(screen.getByRole("navigation", { name: "Main navigation" }));
     expect(document.querySelector(".site-header .brand-logo")).toBeNull();
   });
 
