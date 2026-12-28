@@ -339,9 +339,6 @@ footer>p{font-size:13px;line-height:1.65;color:#d0d5c9;margin:0}
 .customer-auth-intro p{font-size:14px;color:#76786e;line-height:1.6;margin:0}
 .customer-auth-page .customer-sign-in{margin:28px auto 0}
 @media(max-width:600px){.customer-auth-page{padding-top:18px}.customer-auth-header{gap:12px}.customer-auth-intro{margin-top:5vh}.customer-auth-intro h1{font-size:31px}}
-.hero-specialties{display:flex;flex-wrap:wrap;gap:8px;margin-top:20px}
-.hero-specialties button{display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border:1px solid #d7d4c6;background:#fff;color:#30372e;font:inherit;font-size:13px;letter-spacing:.02em;cursor:pointer;transition:border-color .15s,background .15s}
-.hero-specialties button:hover{border-color:#526549;background:#f4f2ea}
 .category-spotlight{max-width:1184px;margin:52px auto 0;padding:0 24px}
 .spotlight-head{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;margin-bottom:20px}
 .spotlight-head h2{font-family:"Playfair Display",Georgia,serif;font-size:38px;font-weight:500;margin:6px 0 0}

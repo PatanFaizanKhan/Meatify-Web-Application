@@ -276,6 +276,13 @@ describe("customer storefront", () => {
     }
   });
 
+  it("removes the duplicate hero category buttons while keeping category cards", async () => {
+    renderApp();
+
+    expect(await screen.findByRole("button", { name: /Explore Chicken/ })).toBeInTheDocument();
+    expect(document.querySelector(".hero-specialties")).toBeNull();
+  });
+
   it("shows the requested egg subcategory names without changing API filter values", async () => {
     vi.mocked(fetchCategories).mockResolvedValueOnce([
       { ...chicken, id: 4, name: "Eggs", slug: "eggs" },

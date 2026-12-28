@@ -453,13 +453,6 @@ function App() {
             <h1>Four fresh specialties.<br /><em>Zero compromises.</em></h1>
             <p>Exclusively fresh Chicken, Mutton, Fish & Seafood, and Eggs — cut to order after you order and delivered across Bangalore.</p>
             <a className="primary-button" href="#shop">Shop fresh cuts <ArrowRight size={17} /></a>
-            <div className="hero-specialties" aria-label="Our four fresh categories">
-              {SPECIALTY_PILLARS.map(({ slug, title, Icon }) => (
-                <button key={slug} type="button" onClick={() => selectCategoryAndScroll(slug)}>
-                  <Icon size={13} /> {title}
-                </button>
-              ))}
-            </div>
             <div className="hero-note"><Check size={14} /><span>100% chemical-free, net-weight cuts — never frozen.</span></div>
           </div>
           <div className="hero-art hero-slideshow" aria-live="polite">
