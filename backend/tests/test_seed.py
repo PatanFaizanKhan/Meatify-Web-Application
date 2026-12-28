@@ -37,7 +37,7 @@ def test_seed_creates_unique_subcategories_and_only_maps_available_cut_photos(mo
                 "seafood": "/product-images/pomfret.png",
                 "eggs": "/product-images/classic-eggs.jpg",
             }
-            assert len(subcategories) == 12
+            assert len(subcategories) == 13
             assert all(
                 item.image_url.startswith(("/product-images/", "/placeholders/"))
                 for item in subcategories
@@ -46,6 +46,9 @@ def test_seed_creates_unique_subcategories_and_only_maps_available_cut_photos(mo
                 (item.category.slug, item.name): item.image_url
                 for item in subcategories
             }
+            assert subcategories_by_name[("chicken", "Boneless Chicken")] == "/product-images/chicken-boneless-cubes.jpg"
+            assert subcategories_by_name[("chicken", "Curry Cuts")] == "/product-images/chicken-curry-cut-platter.jpg"
+            assert subcategories_by_name[("chicken", "Liver")] == "/product-images/chicken-livers.jpg"
             assert subcategories_by_name[("mutton", "Boneless Mutton")] == "/product-images/mutton-boneless.jpg"
             assert subcategories_by_name[("mutton", "Mutton Curry Cuts")] == "/product-images/mutton-curry-cuts.jpg"
             assert subcategories_by_name[("mutton", "Special Mutton Cuts")] == "/product-images/mutton-special-cuts.jpg"
@@ -54,7 +57,11 @@ def test_seed_creates_unique_subcategories_and_only_maps_available_cut_photos(mo
             assert subcategories_by_name[("seafood", "Prawns")] == "/product-images/prawns.jpg"
             assert subcategories_by_name[("seafood", "Other Seafood")] == "/product-images/crab.jpg"
             assert subcategories_by_name[("eggs", "Farm Fresh Classic Eggs")] == "/product-images/classic-eggs.jpg"
-            for category_slug in ("chicken", "mutton", "seafood", "eggs"):
+            assert len({
+                item.image_url for item in subcategories
+                if item.category.slug == "chicken"
+            }) == 4
+            for category_slug in ("mutton", "seafood", "eggs"):
                 image_urls = {
                     subcategory.image_url
                     for subcategory in subcategories
@@ -71,9 +78,23 @@ def test_seed_creates_unique_subcategories_and_only_maps_available_cut_photos(mo
                 if item.is_active
             )
             products_by_slug = {item.slug: item for item in products}
-            assert products_by_slug["chicken-curry-cut"].image_url == "/product-images/chicken-pieces.jpg"
+            assert products_by_slug["chicken-curry-cut"].image_url == "/product-images/chicken-curry-cut-platter.jpg"
             assert products_by_slug["boneless-chicken-breast"].image_url == "/product-images/chicken-breast.jpg"
             assert products_by_slug["chicken-lollipop"].image_url == "/product-images/chicken-lollipop.jpg"
+            assert products_by_slug["chicken-keema"].image_url == "/product-images/chicken-keema.jpg"
+            assert products_by_slug["chicken-liver"].image_url == "/product-images/chicken-livers.jpg"
+            liver_variants = {
+                product.unit_label: product
+                for product in products
+                if product.variation_group == "chicken-liver"
+            }
+            assert {unit: product.price_paise for unit, product in liver_variants.items()} == {
+                "250 g": 11900,
+                "500 g": 22900,
+                "1 kg": 43900,
+                "2 kg": 84900,
+            }
+            assert all(product.is_active and product.available_quantity == 25 for product in liver_variants.values())
             assert products_by_slug["premium-mutton-curry-cut"].image_url == "/product-images/mutton-curry-cuts.jpg"
             assert products_by_slug["boneless-mutton-cubes"].image_url == "/product-images/mutton-boneless.jpg"
             assert sum(item.is_active and bool(item.image_url) for item in products) >= 12

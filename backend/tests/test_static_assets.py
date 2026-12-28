@@ -5,6 +5,10 @@ import pytest
     ("image_path", "content_type"),
     [
         ("/product-images/chicken-breast.jpg", "image/jpeg"),
+        ("/product-images/chicken-curry-cut-platter.jpg", "image/jpeg"),
+        ("/product-images/chicken-boneless-cubes.jpg", "image/jpeg"),
+        ("/product-images/chicken-keema.jpg", "image/jpeg"),
+        ("/product-images/chicken-livers.jpg", "image/jpeg"),
         ("/product-images/mutton-boneless.jpg", "image/jpeg"),
         ("/product-images/mutton-curry-cuts.jpg", "image/jpeg"),
         ("/product-images/mutton-special-cuts.jpg", "image/jpeg"),

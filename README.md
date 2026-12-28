@@ -7,6 +7,7 @@ MEATIFY is a single-brand meat ordering platform for configured Bangalore servic
 - React, TypeScript and Vite storefront with responsive product search, category filters, price/name sorting, persistent wishlist toggles, PIN-code lookup, live delivery quotes and a persistent browser cart.
 - FastAPI REST API backed by SQLAlchemy. Products, categories and serviceable PIN codes are read from the database.
 - Product catalog SKUs can be grouped by cut/variety, with independent package label, price, image URL, enabled state and inventory; the customer storefront supports size/package selection, subcategory, price and in-stock filters.
+- The Chicken catalog seed includes the Liver subcategory, four stocked Chicken Liver pack sizes, and the project-owner-supplied chicken cut photos used for curry cuts, liver, keema, and boneless cubes.
 - Customer accounts use name, email and password for registration, then email/password for sign-in. Phone numbers are collected for delivery addresses, not account login.
 - Saved delivery addresses, authenticated server-side carts and cash-on-delivery checkout are connected to the storefront. Checkout previews delivery charges and minimum-order eligibility for the selected address.
 - Customer order history includes current status, delivery estimate, item details, timeline and eligible COD cancellation.

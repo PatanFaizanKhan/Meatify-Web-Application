@@ -1,6 +1,24 @@
 These photos are downloaded copies of Pexels stock photos and are used under the Pexels License:
 https://www.pexels.com/license/
 
+User-provided chicken product photos
+
+The following exact photos were supplied by the Meatify project owner. They were converted from
+1152x768 PNG to high-quality JPEG (quality 92) for faster storefront delivery; dimensions and
+visual content are retained.
+
+chicken-curry-cut-platter.jpg
+  Fresh raw bone-in chicken curry cuts; used for the Curry Cuts subcategory and Chicken Curry Cut.
+
+chicken-livers.jpg
+  Fresh raw chicken livers; used for the Chicken Liver product and Liver subcategory.
+
+chicken-keema.jpg
+  Fresh ground chicken; used for Chicken Keema.
+
+chicken-boneless-cubes.jpg
+  Fresh boneless chicken cubes; used for the Boneless Chicken subcategory and cube SKU imagery.
+
 chicken-pieces.jpg
   https://www.pexels.com/photo/raw-meat-on-a-frying-pan-23359724/
   Shown as representative raw chicken pieces.

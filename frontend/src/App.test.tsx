@@ -108,6 +108,7 @@ describe("customer storefront", () => {
 
   afterEach(() => {
     cleanup();
+    Reflect.deleteProperty(Element.prototype, "scrollIntoView");
     localStorage.clear();
     clearSession();
   });
@@ -120,6 +121,58 @@ describe("customer storefront", () => {
       target: { value: "not available" },
     });
     expect(await screen.findByText("No cuts found")).toBeInTheDocument();
+  });
+
+  it("opens the database-backed Chicken Liver subcategory and adds its product to the basket", async () => {
+    const liverProduct: Product = {
+      ...product,
+      id: 8,
+      name: "Chicken Liver",
+      slug: "chicken-liver",
+      description: "Fresh, cleaned chicken liver.",
+      image_url: "/product-images/chicken-livers.jpg",
+      subcategory: "Liver",
+      variation_group: "chicken-liver",
+      price_paise: 22900,
+      available_quantity: 25,
+    };
+    const liverSubcategory = {
+      id: 8,
+      category_id: chicken.id,
+      name: "Liver",
+      slug: "liver",
+      image_url: "/product-images/chicken-livers.jpg",
+      image_alt: "Fresh raw chicken livers",
+      sort_order: 4,
+      is_active: true,
+    };
+    vi.mocked(fetchSubcategories).mockImplementation(async (category) =>
+      category === "chicken" ? [liverSubcategory] : [],
+    );
+    vi.mocked(fetchProducts).mockImplementation(async ({ subcategory }) =>
+      subcategory === "Liver"
+        ? { items: [liverProduct], total: 1 }
+        : { items: [product], total: 1 },
+    );
+
+    Object.defineProperty(Element.prototype, "scrollIntoView", {
+      configurable: true,
+      value: vi.fn(),
+    });
+    renderApp();
+    const chickenButtons = await screen.findAllByRole("button", { name: "Chicken" });
+    fireEvent.click(chickenButtons[chickenButtons.length - 1]);
+    fireEvent.click(await screen.findByRole("button", { name: /Liver/ }));
+
+    expect(await screen.findByText("Chicken Liver")).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "Fresh raw chicken livers in a bowl with garnish" })).toHaveAttribute(
+      "src",
+      "/product-images/chicken-livers.jpg",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Add Chicken Liver to basket" }));
+
+    expect(await screen.findByRole("dialog", { name: /My basket/ })).toBeInTheDocument();
+    expect(screen.getAllByText("Chicken Liver").length).toBeGreaterThan(1);
   });
 
   it("uses the product SKU photo when one is configured", async () => {

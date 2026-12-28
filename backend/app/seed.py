@@ -31,16 +31,20 @@ CATEGORY_IMAGE_DEFAULTS = {
 }
 SUBCATEGORY_IMAGE_DEFAULTS = {
     ("chicken", "Boneless Chicken"): (
-        "/product-images/chicken-breast.jpg",
-        "Raw boneless chicken breast",
+        "/product-images/chicken-boneless-cubes.jpg",
+        "Fresh boneless chicken cubes with parsley garnish",
     ),
     ("chicken", "Curry Cuts"): (
-        "/product-images/chicken-pieces.jpg",
-        "Raw diced chicken pieces; representative curry-cut photo",
+        "/product-images/chicken-curry-cut-platter.jpg",
+        "Fresh bone-in chicken curry cuts on a platter",
     ),
     ("chicken", "Special Chicken Cuts"): (
         "/product-images/chicken-drumsticks.jpg",
         "Fresh raw chicken drumsticks",
+    ),
+    ("chicken", "Liver"): (
+        "/product-images/chicken-livers.jpg",
+        "Fresh raw chicken livers, cleaned and ready to cook",
     ),
     ("mutton", "Boneless Mutton"): (
         "/product-images/mutton-boneless.jpg",
@@ -97,12 +101,18 @@ LEGACY_MUTTON_PRODUCT_IMAGE_URLS = {
     "/product-images/goat-curry.jpg",
     "/product-images/mutton-lamb-chops.jpg",
 }
+LEGACY_CHICKEN_PRODUCT_IMAGE_URLS = {
+    "/product-images/chicken-pieces.jpg",
+    "/product-images/chicken-mince.jpg",
+}
 PRODUCT_IMAGE_DEFAULTS = {
-    "chicken-curry-cut": "/product-images/chicken-pieces.jpg",
+    "chicken-curry-cut": "/product-images/chicken-curry-cut-platter.jpg",
     "boneless-chicken-breast": "/product-images/chicken-breast.jpg",
     "chicken-drumsticks": "/product-images/chicken-drumsticks.jpg",
     "chicken-lollipop": "/product-images/chicken-lollipop.jpg",
-    "chicken-keema": "/product-images/chicken-mince.jpg",
+    "chicken-keema": "/product-images/chicken-keema.jpg",
+    "chicken-liver": "/product-images/chicken-livers.jpg",
+    "chicken-boneless-cubes": "/product-images/chicken-boneless-cubes.jpg",
     "premium-mutton-curry-cut": "/product-images/mutton-curry-cuts.jpg",
     "boneless-mutton-cubes": "/product-images/mutton-boneless.jpg",
     "mutton-keema": "/product-images/mutton-mince.jpg",
@@ -118,11 +128,13 @@ PRODUCT_IMAGE_DEFAULTS = {
     "free-range-brown-eggs": "/product-images/brown-eggs.jpg",
 }
 PRODUCT_IMAGE_GROUP_DEFAULTS = {
-    "chicken-curry-medium-pieces": "/product-images/chicken-pieces.jpg",
+    "chicken-curry-medium-pieces": "/product-images/chicken-curry-cut-platter.jpg",
+    "chicken-boneless-cubes": "/product-images/chicken-boneless-cubes.jpg",
     "boneless-chicken-breast": "/product-images/chicken-breast.jpg",
     "chicken-drumsticks": "/product-images/chicken-drumsticks.jpg",
     "chicken-lollipop": "/product-images/chicken-lollipop.jpg",
-    "chicken-keema": "/product-images/chicken-mince.jpg",
+    "chicken-keema": "/product-images/chicken-keema.jpg",
+    "chicken-liver": "/product-images/chicken-livers.jpg",
     "mutton-curry-with-bone": "/product-images/mutton-curry-cuts.jpg",
     "mutton-boneless-cubes": "/product-images/mutton-boneless.jpg",
     "mutton-keema": "/product-images/mutton-mince.jpg",
@@ -144,6 +156,7 @@ PRODUCTS = [
     ("Chicken Drumsticks (Tangdi)", "chicken-drumsticks", "Juicy, skinless drumsticks trimmed for grilling, baking, or roasting.", "https://images.unsplash.com/photo-1598103442097-8b74394b95c6?auto=format&fit=crop&w=900&q=85", 31500, "500 g", "chicken", 3),
     ("Chicken Lollipop", "chicken-lollipop", "Frenched chicken winglets, cleaned and ready for crisp starters.", "https://images.unsplash.com/photo-1562967914-608f82629710?auto=format&fit=crop&w=900&q=85", 34500, "500 g", "chicken", 4),
     ("Chicken Keema (Mince)", "chicken-keema", "Finely minced boneless chicken for cutlets, seekh, or keema pav.", "https://images.unsplash.com/photo-1607623814075-e51df1bdc82f?auto=format&fit=crop&w=900&q=85", 33900, "450 g", "chicken", 5),
+    ("Chicken Liver", "chicken-liver", "Fresh, cleaned chicken liver, carefully trimmed and chilled. Keep refrigerated at 0–4°C and cook thoroughly.", "", 22900, "500 g", "chicken", 6),
     ("Premium Mutton Curry Cut", "premium-mutton-curry-cut", "Rich, flavourful goat meat with bone, cut for slow-cooked curries.", "https://images.unsplash.com/photo-1607623814075-e51df1bdc82f?auto=format&fit=crop&w=900&q=85", 58900, "500 g", "mutton", 6),
     ("Boneless Mutton Cubes", "boneless-mutton-cubes", "Tender, evenly trimmed boneless goat cuts for biryani and kebabs.", "https://images.unsplash.com/photo-1544025162-d76694265947?auto=format&fit=crop&w=900&q=85", 69900, "500 g", "mutton", 7),
     ("Mutton Keema (Mince)", "mutton-keema", "Freshly ground lean goat mince, zero added fat or water.", "https://images.unsplash.com/photo-1529692236671-f1f6cf9683ba?auto=format&fit=crop&w=900&q=85", 64900, "450 g", "mutton", 8),
@@ -162,6 +175,12 @@ SEED_MANAGED_PRODUCT_IMAGES = {
 
 WEIGHT_OPTIONS = ("250 g", "500 g", "1 kg", "2 kg")
 EGG_PACKS = ("Pack of 6", "Pack of 12", "Pack of 18", "Pack of 30")
+CHICKEN_LIVER_PACK_PRICES = {
+    "250 g": 11900,
+    "500 g": 22900,
+    "1 kg": 43900,
+    "2 kg": 84900,
+}
 
 
 def _slugify(value: str) -> str:
@@ -233,6 +252,7 @@ def _catalog_definitions() -> list[tuple[str, str, str, str]]:
         ("Chicken Thigh with Bone", "chicken-thigh-with-bone", "Special Chicken Cuts"),
         ("Chicken Lollipop", "chicken-lollipop", "Special Chicken Cuts"),
         ("Chicken Keema", "chicken-keema", "Special Chicken Cuts"),
+        ("Chicken Liver", "chicken-liver", "Liver"),
         ("Whole Chicken – With Skin", "whole-chicken-with-skin", "Special Chicken Cuts"),
         ("Whole Chicken – Without Skin", "whole-chicken-without-skin", "Special Chicken Cuts"),
     ]
@@ -438,7 +458,7 @@ def seed() -> None:
                     SEED_MANAGED_PRODUCT_IMAGES[slug],
                     default_image,
                     "/product-images/white-eggs.jpg",
-                } | LEGACY_MUTTON_PRODUCT_IMAGE_URLS
+                } | LEGACY_MUTTON_PRODUCT_IMAGE_URLS | LEGACY_CHICKEN_PRODUCT_IMAGE_URLS
                 if product.image_url in managed_images:
                     product.image_url = default_image
                 elif not product.image_url and default_image:
@@ -456,6 +476,7 @@ def seed() -> None:
             "Chicken Drumsticks": ("chicken-drumsticks", "Special Chicken Cuts", "500 g", "chicken-drumsticks"),
             "Chicken Lollipop": ("chicken-lollipop", "Special Chicken Cuts", "500 g", "chicken-lollipop"),
             "Chicken Keema": ("chicken-keema", "Special Chicken Cuts", "450 g", "chicken-keema"),
+            "Chicken Liver": ("chicken-liver", "Liver", "500 g", "chicken-liver"),
             "Mutton Curry Cut – With Bone": ("premium-mutton-curry-cut", "Mutton Curry Cuts", "500 g", "mutton-curry-with-bone"),
             "Mutton Boneless Cubes": ("boneless-mutton-cubes", "Boneless Mutton", "500 g", "mutton-boneless-cubes"),
             "Mutton Keema": ("mutton-keema", "Special Mutton Cuts", "450 g", "mutton-keema"),
@@ -483,6 +504,11 @@ def seed() -> None:
                 legacy = legacy if legacy and legacy[2] == unit else None
                 existing_legacy = existing_products.get(legacy[0]) if legacy else None
                 default_image = PRODUCT_IMAGE_GROUP_DEFAULTS.get(group_slug, "")
+                liver_pack_price = (
+                    CHICKEN_LIVER_PACK_PRICES.get(unit)
+                    if group_slug == "chicken-liver"
+                    else None
+                )
                 if existing_legacy is not None:
                     existing_legacy.name = name
                     existing_legacy.subcategory = legacy[1]
@@ -491,7 +517,7 @@ def seed() -> None:
                         default_image,
                         SEED_MANAGED_PRODUCT_IMAGES.get(legacy[0], ""),
                         "/product-images/white-eggs.jpg",
-                    } | LEGACY_MUTTON_PRODUCT_IMAGE_URLS
+                    } | LEGACY_MUTTON_PRODUCT_IMAGE_URLS | LEGACY_CHICKEN_PRODUCT_IMAGE_URLS
                     if (
                         not existing_legacy.image_url
                         or existing_legacy.image_url in managed_images
@@ -515,19 +541,30 @@ def seed() -> None:
                         category_id=categories_by_slug[category_slug].id,
                         name=name,
                         slug=product_slug,
-                        description="",
+                        description=(
+                            "Fresh, cleaned chicken liver, carefully trimmed and chilled. "
+                            "Keep refrigerated at 0–4°C and cook thoroughly."
+                            if group_slug == "chicken-liver"
+                            else ""
+                        ),
                         image_url=default_image,
                         subcategory=subcategory,
                         variation_group=group_slug,
-                        price_paise=0,
+                        price_paise=liver_pack_price or 0,
                         unit_label=unit,
-                        is_active=False,
+                        is_active=liver_pack_price is not None,
                         sort_order=order,
                     )
                     db.add(product)
                     db.flush()
-                    db.add(Inventory(product_id=product.id, on_hand=0, low_stock_threshold=5))
+                    db.add(Inventory(
+                        product_id=product.id,
+                        on_hand=25 if liver_pack_price is not None else 0,
+                        low_stock_threshold=5,
+                    ))
                     existing_products[product_slug] = product
+                elif default_image and product.image_url in LEGACY_CHICKEN_PRODUCT_IMAGE_URLS:
+                    product.image_url = default_image
                 elif not product.image_url and default_image:
                     product.image_url = default_image
                 order += 1
@@ -577,6 +614,16 @@ def seed() -> None:
                         product.subcategory,
                         subcategory.image_url,
                     ) in LEGACY_SUBCATEGORY_IMAGE_URLS
+                    or (
+                        category_slug == "chicken"
+                        and product.subcategory == "Boneless Chicken"
+                        and subcategory.image_url == "/product-images/chicken-breast.jpg"
+                    )
+                    or (
+                        category_slug == "chicken"
+                        and product.subcategory == "Curry Cuts"
+                        and subcategory.image_url == "/product-images/chicken-pieces.jpg"
+                    )
                     or (
                         category_slug == "chicken"
                         and product.subcategory == "Special Chicken Cuts"

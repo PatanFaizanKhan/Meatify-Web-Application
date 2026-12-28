@@ -15,6 +15,36 @@ def test_categories_returns_seeded_categories(client, monkeypatch):
     ]
 
 
+def test_liver_subcategory_and_priced_products_are_available_from_catalog(client, monkeypatch):
+    import app.seed as seed_module
+
+    monkeypatch.setattr(seed_module, "SessionLocal", client.app.state.test_session_factory)
+    seed_module.seed()
+
+    subcategories = client.get("/api/v1/subcategories", params={"category": "chicken"})
+    liver_subcategory = next(item for item in subcategories.json() if item["name"] == "Liver")
+    assert liver_subcategory["image_url"] == "/product-images/chicken-livers.jpg"
+
+    listing = client.get(
+        "/api/v1/products",
+        params={"category": "chicken", "subcategory": "Liver"},
+    )
+    assert listing.status_code == 200
+    assert listing.json()["total"] == 4
+    assert all(item["name"] == "Chicken Liver" for item in listing.json()["items"])
+    assert all(item["available_quantity"] > 0 for item in listing.json()["items"])
+
+    detail = client.get("/api/v1/products/chicken-liver")
+    assert detail.status_code == 200
+    assert detail.json()["image_url"] == "/product-images/chicken-livers.jpg"
+    assert {item["unit_label"] for item in detail.json()["variations"]} == {
+        "250 g",
+        "500 g",
+        "1 kg",
+        "2 kg",
+    }
+
+
 def test_catalog_returns_active_products_with_category(client):
     response = client.get("/api/v1/products")
 
