@@ -21,15 +21,19 @@ CATEGORY_PLACEHOLDERS = {
     "eggs": "/placeholders/eggs.svg",
 }
 CATEGORY_IMAGE_DEFAULTS = {
-    "chicken": ("/product-images/chicken-breast.jpg", "Raw chicken breast"),
+    "chicken": ("/product-images/chicken-category.jpg", "Fresh whole chicken with drumsticks"),
     "mutton": (
-        "/product-images/mutton-curry-cuts.jpg",
-        "Fresh raw lamb and mutton cuts",
+        "/product-images/mutton-category.jpg",
+        "Fresh raw mutton cuts",
     ),
-    "seafood": ("/product-images/pomfret.png", "Fresh pomfret fish"),
-    "eggs": ("/product-images/classic-eggs.jpg", "Fresh white eggs clearly shown in a carton"),
+    "seafood": ("/product-images/fish-category.jpg", "Fresh whole fish on ice with lemon and herbs"),
+    "eggs": ("/product-images/eggs-category.jpg", "Fresh white eggs in a woven basket"),
 }
 SUBCATEGORY_IMAGE_DEFAULTS = {
+    ("chicken", "Chicken Breast Boneless"): (
+        "/product-images/chicken-breast.jpg",
+        "Fresh raw boneless chicken breast",
+    ),
     ("chicken", "Boneless Chicken"): (
         "/product-images/chicken-boneless-cubes.jpg",
         "Fresh boneless chicken cubes with parsley garnish",
@@ -42,6 +46,14 @@ SUBCATEGORY_IMAGE_DEFAULTS = {
         "/product-images/chicken-drumsticks.jpg",
         "Fresh raw chicken drumsticks",
     ),
+    ("chicken", "Chicken Drumstick"): (
+        "/product-images/chicken-drumsticks.jpg",
+        "Fresh raw chicken drumsticks",
+    ),
+    ("chicken", "Chicken Lollipop"): (
+        "/product-images/chicken-lollipop.jpg",
+        "Raw chicken pieces on skewers; illustrative lollipop-cut photo",
+    ),
     ("chicken", "Liver"): (
         "/product-images/chicken-livers.jpg",
         "Fresh raw chicken livers, cleaned and ready to cook",
@@ -51,8 +63,12 @@ SUBCATEGORY_IMAGE_DEFAULTS = {
         "Fresh raw boneless lamb slices",
     ),
     ("mutton", "Mutton Curry Cuts"): (
-        "/product-images/mutton-curry-cuts.jpg",
-        "Fresh raw bone-in lamb cuts",
+        "/product-images/mutton-curry-cut.jpg",
+        "Fresh raw mutton curry cuts",
+    ),
+    ("mutton", "Mutton Kheema"): (
+        "/product-images/mutton-keema-fresh.jpg",
+        "Fresh minced mutton",
     ),
     ("mutton", "Special Mutton Cuts"): (
         "/product-images/mutton-special-cuts.jpg",
@@ -79,16 +95,22 @@ SUBCATEGORY_IMAGE_DEFAULTS = {
         "Farm eggs in a straw nest; representative country-egg photo",
     ),
     ("eggs", "Farm Fresh Classic Eggs"): (
-        "/product-images/classic-eggs.jpg",
-        "Fresh white eggs clearly shown in a carton",
+        "/product-images/classic-eggs-bowl.jpg",
+        "Fresh white eggs in a ceramic bowl",
     ),
 }
 LEGACY_CATEGORY_IMAGE_URLS = {
+    ("chicken", "/product-images/chicken-breast.jpg"),
+    ("mutton", "/product-images/mutton-curry-cuts.jpg"),
+    ("seafood", "/product-images/pomfret.png"),
+    ("eggs", "/product-images/classic-eggs.jpg"),
     ("mutton", "/product-images/goat-curry.jpg"),
     ("mutton", "/product-images/mutton-lamb-chops.jpg"),
     ("eggs", "/product-images/white-eggs.jpg"),
 }
 LEGACY_SUBCATEGORY_IMAGE_URLS = {
+    ("mutton", "Mutton Curry Cuts", "/product-images/mutton-curry-cuts.jpg"),
+    ("eggs", "Farm Fresh Classic Eggs", "/product-images/classic-eggs.jpg"),
     ("mutton", "Boneless Mutton", "/product-images/goat-curry.jpg"),
     ("mutton", "Mutton Curry Cuts", "/product-images/goat-curry.jpg"),
     ("mutton", "Special Mutton Cuts", "/product-images/goat-curry.jpg"),
@@ -100,6 +122,12 @@ LEGACY_SUBCATEGORY_IMAGE_URLS = {
 LEGACY_MUTTON_PRODUCT_IMAGE_URLS = {
     "/product-images/goat-curry.jpg",
     "/product-images/mutton-lamb-chops.jpg",
+    "/product-images/mutton-curry-cuts.jpg",
+    "/product-images/mutton-mince.jpg",
+    "/product-images/mutton-liver.jpg",
+}
+LEGACY_EGG_PRODUCT_IMAGE_URLS = {
+    "/product-images/classic-eggs.jpg",
 }
 LEGACY_CHICKEN_PRODUCT_IMAGE_URLS = {
     "/product-images/chicken-pieces.jpg",
@@ -113,17 +141,17 @@ PRODUCT_IMAGE_DEFAULTS = {
     "chicken-keema": "/product-images/chicken-keema.jpg",
     "chicken-liver": "/product-images/chicken-livers.jpg",
     "chicken-boneless-cubes": "/product-images/chicken-boneless-cubes.jpg",
-    "premium-mutton-curry-cut": "/product-images/mutton-curry-cuts.jpg",
+    "premium-mutton-curry-cut": "/product-images/mutton-curry-cut.jpg",
     "boneless-mutton-cubes": "/product-images/mutton-boneless.jpg",
-    "mutton-keema": "/product-images/mutton-mince.jpg",
+    "mutton-keema": "/product-images/mutton-keema-fresh.jpg",
     "mutton-chops": "/product-images/mutton-chops.jpg",
     "mutton-ribs": "/product-images/mutton-special-cuts.jpg",
-    "mutton-liver": "/product-images/mutton-liver.jpg",
+    "mutton-liver": "/product-images/mutton-liver-fresh.jpg",
     "fresh-rohu-steak": "/product-images/rohu-steaks.jpg",
     "whole-cleaned-prawns": "/product-images/peeled-prawns.jpg",
     "seer-fish-steaks": "/product-images/seer-fish-steaks.jpg",
     "white-pomfret-curry-cut": "/product-images/pomfret-curry-cut.jpg",
-    "farm-fresh-white-eggs": "/product-images/classic-eggs.jpg",
+    "farm-fresh-white-eggs": "/product-images/classic-eggs-bowl.jpg",
     "country-eggs": "/product-images/country-eggs-nest.jpg",
     "free-range-brown-eggs": "/product-images/brown-eggs.jpg",
 }
@@ -135,17 +163,24 @@ PRODUCT_IMAGE_GROUP_DEFAULTS = {
     "chicken-lollipop": "/product-images/chicken-lollipop.jpg",
     "chicken-keema": "/product-images/chicken-keema.jpg",
     "chicken-liver": "/product-images/chicken-livers.jpg",
-    "mutton-curry-with-bone": "/product-images/mutton-curry-cuts.jpg",
+    "mutton-curry-with-bone": "/product-images/mutton-curry-cut.jpg",
+    "mutton-curry-small-pieces": "/product-images/mutton-curry-cut.jpg",
+    "mutton-curry-medium-pieces": "/product-images/mutton-biryani-cuts.jpg",
+    "mutton-curry-large-pieces": "/product-images/mutton-curry-cut.jpg",
+    "mutton-boneless-curry-cut": "/product-images/mutton-boneless.jpg",
+    "mutton-boneless": "/product-images/mutton-boneless.jpg",
     "mutton-boneless-cubes": "/product-images/mutton-boneless.jpg",
-    "mutton-keema": "/product-images/mutton-mince.jpg",
+    "mutton-boneless-strips": "/product-images/mutton-boneless.jpg",
+    "mutton-boneless-mini-bites": "/product-images/mutton-boneless.jpg",
+    "mutton-keema": "/product-images/mutton-keema-fresh.jpg",
     "mutton-chops": "/product-images/mutton-chops.jpg",
     "mutton-ribs": "/product-images/mutton-special-cuts.jpg",
-    "mutton-liver": "/product-images/mutton-liver.jpg",
+    "mutton-liver": "/product-images/mutton-liver-fresh.jpg",
     "rohu-steaks": "/product-images/rohu-steaks.jpg",
     "peeled-deveined-prawns": "/product-images/peeled-prawns.jpg",
     "seer-fish-steaks": "/product-images/seer-fish-steaks.jpg",
     "pomfret-curry-cut": "/product-images/pomfret-curry-cut.jpg",
-    "farm-fresh-classic-eggs": "/product-images/classic-eggs.jpg",
+    "farm-fresh-classic-eggs": "/product-images/classic-eggs-bowl.jpg",
     "country-eggs-pack": "/product-images/country-eggs-nest.jpg",
     "brown-eggs": "/product-images/brown-eggs.jpg",
 }
@@ -238,19 +273,19 @@ def _catalog_definitions() -> list[tuple[str, str, str, str]]:
         ("Chicken Curry Cut – Large Pieces", "chicken-curry-large-pieces", "Curry Cuts"),
         ("Chicken Curry Cut – With Skin", "chicken-curry-with-skin", "Curry Cuts"),
         ("Chicken Curry Cut – Without Skin", "chicken-curry-without-skin", "Curry Cuts"),
-        ("Chicken Breast Boneless", "boneless-chicken-breast", "Boneless Chicken"),
+        ("Chicken Breast Boneless", "boneless-chicken-breast", "Chicken Breast Boneless"),
         ("Chicken Thigh Boneless", "chicken-thigh-boneless", "Boneless Chicken"),
         ("Chicken Boneless Mini Bites", "chicken-boneless-mini-bites", "Boneless Chicken"),
         ("Chicken Boneless Cubes", "chicken-boneless-cubes", "Boneless Chicken"),
         ("Chicken Boneless Strips", "chicken-boneless-strips", "Boneless Chicken"),
         ("Chicken Boneless Tenders", "chicken-boneless-tenders", "Boneless Chicken"),
-        ("Chicken Drumsticks", "chicken-drumsticks", "Special Chicken Cuts"),
+        ("Chicken Drumsticks", "chicken-drumsticks", "Chicken Drumstick"),
         ("Chicken Wings", "chicken-wings", "Special Chicken Cuts"),
         ("Chicken Leg Pieces", "chicken-leg-pieces", "Special Chicken Cuts"),
         ("Chicken Whole Leg", "chicken-whole-leg", "Special Chicken Cuts"),
         ("Chicken Breast with Bone", "chicken-breast-with-bone", "Special Chicken Cuts"),
         ("Chicken Thigh with Bone", "chicken-thigh-with-bone", "Special Chicken Cuts"),
-        ("Chicken Lollipop", "chicken-lollipop", "Special Chicken Cuts"),
+        ("Chicken Lollipop", "chicken-lollipop", "Chicken Lollipop"),
         ("Chicken Keema", "chicken-keema", "Special Chicken Cuts"),
         ("Chicken Liver", "chicken-liver", "Liver"),
         ("Whole Chicken – With Skin", "whole-chicken-with-skin", "Special Chicken Cuts"),
@@ -269,7 +304,7 @@ def _catalog_definitions() -> list[tuple[str, str, str, str]]:
         ("Mutton Boneless Cubes", "mutton-boneless-cubes", "Boneless Mutton"),
         ("Mutton Boneless Strips", "mutton-boneless-strips", "Boneless Mutton"),
         ("Mutton Boneless Mini Bites", "mutton-boneless-mini-bites", "Boneless Mutton"),
-        ("Mutton Keema", "mutton-keema", "Special Mutton Cuts"),
+        ("Mutton Keema", "mutton-keema", "Mutton Kheema"),
         ("Mutton Chops", "mutton-chops", "Special Mutton Cuts"),
         ("Mutton Ribs", "mutton-ribs", "Special Mutton Cuts"),
         ("Mutton Shoulder", "mutton-shoulder", "Special Mutton Cuts"),
@@ -458,7 +493,11 @@ def seed() -> None:
                     SEED_MANAGED_PRODUCT_IMAGES[slug],
                     default_image,
                     "/product-images/white-eggs.jpg",
-                } | LEGACY_MUTTON_PRODUCT_IMAGE_URLS | LEGACY_CHICKEN_PRODUCT_IMAGE_URLS
+                } | (
+                    LEGACY_MUTTON_PRODUCT_IMAGE_URLS
+                    | LEGACY_CHICKEN_PRODUCT_IMAGE_URLS
+                    | LEGACY_EGG_PRODUCT_IMAGE_URLS
+                )
                 if product.image_url in managed_images:
                     product.image_url = default_image
                 elif not product.image_url and default_image:
@@ -472,14 +511,14 @@ def seed() -> None:
 
         legacy_skus = {
             "Chicken Curry Cut – Medium Pieces": ("chicken-curry-cut", "Curry Cuts", "500 g", "chicken-curry-medium-pieces"),
-            "Chicken Breast Boneless": ("boneless-chicken-breast", "Boneless Chicken", "500 g", "boneless-chicken-breast"),
-            "Chicken Drumsticks": ("chicken-drumsticks", "Special Chicken Cuts", "500 g", "chicken-drumsticks"),
-            "Chicken Lollipop": ("chicken-lollipop", "Special Chicken Cuts", "500 g", "chicken-lollipop"),
+            "Chicken Breast Boneless": ("boneless-chicken-breast", "Chicken Breast Boneless", "500 g", "boneless-chicken-breast"),
+            "Chicken Drumsticks": ("chicken-drumsticks", "Chicken Drumstick", "500 g", "chicken-drumsticks"),
+            "Chicken Lollipop": ("chicken-lollipop", "Chicken Lollipop", "500 g", "chicken-lollipop"),
             "Chicken Keema": ("chicken-keema", "Special Chicken Cuts", "450 g", "chicken-keema"),
             "Chicken Liver": ("chicken-liver", "Liver", "500 g", "chicken-liver"),
             "Mutton Curry Cut – With Bone": ("premium-mutton-curry-cut", "Mutton Curry Cuts", "500 g", "mutton-curry-with-bone"),
             "Mutton Boneless Cubes": ("boneless-mutton-cubes", "Boneless Mutton", "500 g", "mutton-boneless-cubes"),
-            "Mutton Keema": ("mutton-keema", "Special Mutton Cuts", "450 g", "mutton-keema"),
+            "Mutton Keema": ("mutton-keema", "Mutton Kheema", "450 g", "mutton-keema"),
             "Rohu Steaks": ("fresh-rohu-steak", "Fish", "500 g", "rohu-steaks"),
             "Peeled & Deveined Prawns": ("whole-cleaned-prawns", "Prawns", "250 g", "peeled-deveined-prawns"),
             "Seer Fish Steaks": ("seer-fish-steaks", "Fish", "500 g", "seer-fish-steaks"),
@@ -517,7 +556,11 @@ def seed() -> None:
                         default_image,
                         SEED_MANAGED_PRODUCT_IMAGES.get(legacy[0], ""),
                         "/product-images/white-eggs.jpg",
-                    } | LEGACY_MUTTON_PRODUCT_IMAGE_URLS | LEGACY_CHICKEN_PRODUCT_IMAGE_URLS
+                    } | (
+                        LEGACY_MUTTON_PRODUCT_IMAGE_URLS
+                        | LEGACY_CHICKEN_PRODUCT_IMAGE_URLS
+                        | LEGACY_EGG_PRODUCT_IMAGE_URLS
+                    )
                     if (
                         not existing_legacy.image_url
                         or existing_legacy.image_url in managed_images

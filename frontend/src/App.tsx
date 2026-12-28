@@ -48,6 +48,18 @@ const PRODUCT_PLACEHOLDERS: Record<string, string> = {
 };
 const placeholderFor = (slug: string) =>
   PRODUCT_PLACEHOLDERS[slug] ?? "/product-placeholder.svg";
+const SUBCATEGORY_LABELS: Record<string, Record<string, string>> = {
+  mutton: {
+    "Mutton Curry Cuts": "Mutton Curry Cut",
+    "Boneless Mutton": "Mutton Boneless",
+  },
+  eggs: {
+    "Farm Fresh Classic Eggs": "Classic Eggs",
+    "Country Eggs": "Nati Eggs",
+  },
+};
+const subcategoryLabelFor = (categorySlug: string, name: string) =>
+  SUBCATEGORY_LABELS[categorySlug]?.[name] ?? name;
 const PRODUCT_IMAGE_ALT_TEXTS: Record<string, string> = {
   "/product-images/chicken-curry-cut-platter.jpg": "Fresh raw bone-in chicken curry cuts on a platter",
   "/product-images/chicken-livers.jpg": "Fresh raw chicken livers in a bowl with garnish",
@@ -132,9 +144,10 @@ function App() {
   const [user, setUser] = useState<User | null>(readStoredUser);
   const [heroSlide, setHeroSlide] = useState(0);
   const heroSlides = [
-    { image: "/product-images/hero-chicken.jpg", title: "Fresh Chicken", subtitle: "Delivered fresh, cut for your kitchen.", category: "chicken" },
-    { image: "/product-images/hero-mutton.jpg", title: "Premium Quality Mutton", subtitle: "Rich cuts selected for everyday and festive meals.", category: "mutton" },
-    { image: "/product-images/hero-seafood.jpg", title: "Fresh Seafood at Your Doorstep", subtitle: "Cleaned prawns and fresh catch for easy cooking.", category: "seafood" },
+    { image: "/product-images/chicken-category.jpg", title: "Fresh Chicken", subtitle: "Delivered fresh, cut for your kitchen.", category: "chicken" },
+    { image: "/product-images/mutton-category.jpg", title: "Premium Quality Mutton", subtitle: "Rich cuts selected for everyday and festive meals.", category: "mutton" },
+    { image: "/product-images/fish-category.jpg", title: "Fresh Seafood at Your Doorstep", subtitle: "Cleaned prawns and fresh catch for easy cooking.", category: "seafood" },
+    { image: "/product-images/eggs-category.jpg", title: "Farm-Fresh Eggs", subtitle: "Carefully selected eggs for everyday meals.", category: "eggs" },
   ];
 
   useEffect(() => {
@@ -551,7 +564,7 @@ function App() {
             <label className="subcategory-filter">Subcategory
               <select aria-label="Filter by subcategory" value={subcategory} onChange={(event) => setSubcategory(event.target.value)}>
                 <option value="">All</option>
-                {(subcategoriesQuery.data ?? []).map((item: Subcategory) => <option key={item.id} value={item.name}>{item.name}</option>)}
+                {(subcategoriesQuery.data ?? []).map((item: Subcategory) => <option key={item.id} value={item.name}>{subcategoryLabelFor(category, item.name)}</option>)}
               </select>
             </label>
             <label className="search-box">
@@ -589,7 +602,7 @@ function App() {
                       }
                     }}
                   />
-                  <strong>{item.name}</strong>
+                  <strong>{subcategoryLabelFor(category, item.name)}</strong>
                   {item.image_alt.toLowerCase().includes("needs approval") && <small>Image needs admin setup</small>}
                 </button>
               ))}

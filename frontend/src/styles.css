@@ -130,7 +130,7 @@ em{font-family:"Playfair Display",Georgia,serif;font-weight:500}
 .load-more-products{display:flex;margin:24px auto 0}
 .inline-error{font-size:14px;color:#a1493f}
 .story-banner{max-width:1184px;min-height:340px;margin:0 auto 78px;background:#e9e9dd;display:grid;grid-template-columns:1.05fr 1fr;position:relative}
-.story-image{background-image:url("/product-images/mutton-curry-cuts.jpg");background-position:center 52%;background-size:cover}
+.story-image{background-image:url("/product-images/mutton-curry-cut.jpg");background-position:center 52%;background-size:cover}
 .story-copy{padding:54px 58px 46px;align-self:center}
 .story-copy h2{margin-bottom:13px}
 .story-copy>p{line-height:1.75;max-width:390px;margin-bottom:21px}

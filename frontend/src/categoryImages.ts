@@ -1,19 +1,19 @@
 const CATEGORY_PHOTOS: Record<string, { url: string; alt: string }> = {
   chicken: {
-    url: "/product-images/chicken-breast.jpg",
-    alt: "Raw chicken breast",
+    url: "/product-images/chicken-category.jpg",
+    alt: "Fresh whole chicken with drumsticks",
   },
   mutton: {
-    url: "/product-images/mutton-curry-cuts.jpg",
-    alt: "Fresh raw lamb and mutton cuts",
+    url: "/product-images/mutton-category.jpg",
+    alt: "Fresh raw mutton cuts",
   },
   seafood: {
-    url: "/product-images/pomfret.png",
-    alt: "Fresh pomfret fish",
+    url: "/product-images/fish-category.jpg",
+    alt: "Fresh whole fish on ice with lemon and herbs",
   },
   eggs: {
-    url: "/product-images/classic-eggs.jpg",
-    alt: "Fresh white eggs clearly shown in a carton",
+    url: "/product-images/eggs-category.jpg",
+    alt: "Fresh white eggs in a woven basket",
   },
 };
 

@@ -14,6 +14,15 @@ import pytest
         ("/product-images/mutton-special-cuts.jpg", "image/jpeg"),
         ("/product-images/pomfret.png", "image/png"),
         ("/product-images/classic-eggs.jpg", "image/jpeg"),
+        ("/product-images/chicken-category.jpg", "image/jpeg"),
+        ("/product-images/mutton-category.jpg", "image/jpeg"),
+        ("/product-images/fish-category.jpg", "image/jpeg"),
+        ("/product-images/eggs-category.jpg", "image/jpeg"),
+        ("/product-images/classic-eggs-bowl.jpg", "image/jpeg"),
+        ("/product-images/mutton-curry-cut.jpg", "image/jpeg"),
+        ("/product-images/mutton-keema-fresh.jpg", "image/jpeg"),
+        ("/product-images/mutton-biryani-cuts.jpg", "image/jpeg"),
+        ("/product-images/mutton-liver-fresh.jpg", "image/jpeg"),
     ],
 )
 def test_category_photos_are_served(client, image_path, content_type):

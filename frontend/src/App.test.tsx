@@ -252,8 +252,55 @@ describe("customer storefront", () => {
   it("uses a real category photo when the API category image is a placeholder", async () => {
     renderApp();
 
-    const image = await screen.findByRole("img", { name: "Raw chicken breast" });
-    expect(image).toHaveAttribute("src", "/product-images/chicken-breast.jpg");
+    const image = await screen.findByRole("img", { name: "Fresh whole chicken with drumsticks" });
+    expect(image).toHaveAttribute("src", "/product-images/chicken-category.jpg");
+  });
+
+  it("shows all four supplied category photos on the customer dashboard", async () => {
+    vi.mocked(fetchCategories).mockResolvedValueOnce([
+      chicken,
+      { ...chicken, id: 2, name: "Mutton", slug: "mutton" },
+      { ...chicken, id: 3, name: "Fish & Seafood", slug: "seafood" },
+      { ...chicken, id: 4, name: "Eggs", slug: "eggs" },
+    ]);
+
+    renderApp();
+
+    for (const [alt, src] of [
+      ["Fresh whole chicken with drumsticks", "/product-images/chicken-category.jpg"],
+      ["Fresh raw mutton cuts", "/product-images/mutton-category.jpg"],
+      ["Fresh whole fish on ice with lemon and herbs", "/product-images/fish-category.jpg"],
+      ["Fresh white eggs in a woven basket", "/product-images/eggs-category.jpg"],
+    ]) {
+      expect(await screen.findByRole("img", { name: alt })).toHaveAttribute("src", src);
+    }
+  });
+
+  it("shows the requested egg subcategory names without changing API filter values", async () => {
+    vi.mocked(fetchCategories).mockResolvedValueOnce([
+      { ...chicken, id: 4, name: "Eggs", slug: "eggs" },
+    ]);
+    vi.mocked(fetchSubcategories).mockImplementation(async (category) =>
+      category === "eggs"
+        ? [
+            { id: 1, category_id: 4, name: "Farm Fresh Classic Eggs", slug: "farm-fresh-classic-eggs", image_url: "/product-images/classic-eggs-bowl.jpg", image_alt: "Classic egg photo", sort_order: 1, is_active: true },
+            { id: 2, category_id: 4, name: "Country Eggs", slug: "country-eggs", image_url: "/product-images/country-eggs-nest.jpg", image_alt: "Nati egg photo", sort_order: 2, is_active: true },
+            { id: 3, category_id: 4, name: "Brown Eggs", slug: "brown-eggs", image_url: "/product-images/brown-eggs.jpg", image_alt: "Brown egg photo", sort_order: 3, is_active: true },
+          ]
+        : [],
+    );
+
+    Object.defineProperty(Element.prototype, "scrollIntoView", {
+      configurable: true,
+      value: vi.fn(),
+    });
+    renderApp();
+    fireEvent.click(await screen.findByRole("button", { name: /Explore Eggs/ }));
+
+    expect(await screen.findByRole("button", { name: /Classic Eggs/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Nati Eggs/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Brown Eggs/ })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "Nati Eggs" })).toHaveValue("Country Eggs");
   });
 
   it("falls back to the local category photo when a configured image fails to load", async () => {
@@ -267,7 +314,7 @@ describe("customer storefront", () => {
     const image = await screen.findByRole("img", { name: "Chicken category photo" });
     expect(image).toHaveAttribute("src", "https://invalid.example/chicken.jpg");
     fireEvent.error(image);
-    expect(image).toHaveAttribute("src", "/product-images/chicken-breast.jpg");
+    expect(image).toHaveAttribute("src", "/product-images/chicken-category.jpg");
   });
 
   it("does not substitute a different cut photo when the SKU image is missing", async () => {
