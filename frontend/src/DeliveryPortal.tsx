@@ -22,6 +22,7 @@ export default function DeliveryPortal() {
     queryKey: ["delivery-assignments", user?.id],
     queryFn: fetchDeliveryAssignments,
     enabled: isDelivery,
+    refetchInterval: isDelivery ? 15_000 : false,
   });
   const updateStatus = useMutation({
     mutationFn: ({ id, status, note }: { id: number; status: "accepted" | "out_for_delivery" | "delivered"; note: string }) =>

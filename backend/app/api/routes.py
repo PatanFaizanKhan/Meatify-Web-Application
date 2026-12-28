@@ -49,6 +49,7 @@ def list_products(
     min_price_paise: int | None = Query(default=None, ge=0),
     max_price_paise: int | None = Query(default=None, ge=0),
     in_stock: bool = False,
+    sort: str = Query(default="featured", pattern=r"^(featured|price-asc|price-desc|name)$"),
     limit: int = Query(default=24, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
     db: Session = Depends(get_db),
@@ -70,16 +71,20 @@ def list_products(
 
     base = select(Product).join(Product.category).outerjoin(Inventory).where(*conditions)
     total = db.scalar(select(func.count()).select_from(base.subquery())) or 0
-    statement = (
-        base.options(
-            joinedload(Product.category),
-            joinedload(Product.inventory),
-            joinedload(Product.subcategory_entry),
-        )
-        .order_by(Product.sort_order, Product.name)
-        .offset(offset)
-        .limit(limit)
+    statement = base.options(
+        joinedload(Product.category),
+        joinedload(Product.inventory),
+        joinedload(Product.subcategory_entry),
     )
+    if sort == "price-asc":
+        statement = statement.order_by(Product.price_paise, Product.name)
+    elif sort == "price-desc":
+        statement = statement.order_by(Product.price_paise.desc(), Product.name)
+    elif sort == "name":
+        statement = statement.order_by(Product.name, Product.sort_order)
+    else:
+        statement = statement.order_by(Product.sort_order, Product.name)
+    statement = statement.offset(offset).limit(limit)
     return ProductList(items=list(db.scalars(statement).unique().all()), total=total)
 
 

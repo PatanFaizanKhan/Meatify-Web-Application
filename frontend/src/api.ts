@@ -129,6 +129,7 @@ export async function fetchProducts(params: {
   min_price_paise?: number;
   max_price_paise?: number;
   in_stock?: boolean;
+  sort?: "featured" | "price-asc" | "price-desc" | "name";
   limit?: number;
   offset?: number;
 }): Promise<ProductList> {

@@ -24,6 +24,44 @@ def test_catalog_returns_active_products_with_category(client):
     assert body["items"][0]["category"]["slug"] == "chicken"
 
 
+def test_catalog_sorts_by_price(client, db_session):
+    from sqlalchemy import select
+    from app.models import Category, Inventory, Product
+
+    category = db_session.scalar(select(Category).where(Category.slug == "chicken"))
+    existing = db_session.get(Product, 1)
+    if category is not None:
+        new_product = Product(
+            category_id=existing.category_id,
+            name="Premium Chicken",
+            slug="premium-chicken-test",
+            description="Test product",
+            price_paise=49900,
+            unit_label="1 kg",
+            is_active=True,
+            sort_order=2,
+        )
+        db_session.add(new_product)
+        db_session.flush()
+        db_session.add(Inventory(
+            product_id=new_product.id,
+            on_hand=10,
+            reserved=0,
+            low_stock_threshold=2,
+        ))
+        db_session.commit()
+
+    lowest_first = client.get("/api/v1/products", params={"sort": "price-asc"})
+    highest_first = client.get("/api/v1/products", params={"sort": "price-desc"})
+
+    assert lowest_first.status_code == 200
+    assert highest_first.status_code == 200
+    assert [item["price_paise"] for item in lowest_first.json()["items"]] == sorted(
+        item["price_paise"] for item in lowest_first.json()["items"]
+    )
+    assert highest_first.json()["items"][0]["price_paise"] >= lowest_first.json()["items"][0]["price_paise"]
+
+
 def test_catalog_filters_by_search_and_category(client):
     response = client.get("/api/v1/products", params={"q": "curry", "category": "chicken"})
     assert response.status_code == 200

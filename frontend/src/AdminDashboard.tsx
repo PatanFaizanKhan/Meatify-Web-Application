@@ -137,8 +137,8 @@ export default function AdminDashboard() {
   const authorized = user?.role === "admin" || user?.role === "staff";
   const isAdmin = user?.role === "admin";
 
-  const dashboard = useQuery({ queryKey: ["admin-dashboard"], queryFn: fetchAdminDashboard, enabled: authorized });
-  const orders = useQuery({ queryKey: ["admin-orders"], queryFn: fetchAdminOrders, enabled: authorized });
+  const dashboard = useQuery({ queryKey: ["admin-dashboard"], queryFn: fetchAdminDashboard, enabled: authorized, refetchInterval: authorized ? 30_000 : false });
+  const orders = useQuery({ queryKey: ["admin-orders"], queryFn: fetchAdminOrders, enabled: authorized, refetchInterval: authorized ? 30_000 : false });
   const areas = useQuery({ queryKey: ["admin-pincodes"], queryFn: fetchAdminPincodes, enabled: authorized });
   const inventory = useQuery({ queryKey: ["admin-inventory"], queryFn: fetchAdminInventory, enabled: authorized });
   const customers = useQuery({ queryKey: ["admin-customers"], queryFn: fetchAdminCustomers, enabled: authorized });

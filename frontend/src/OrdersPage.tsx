@@ -16,6 +16,7 @@ function OrderTimeline({ orderId }: { orderId: number }) {
   const timeline = useQuery({
     queryKey: ["order-timeline", orderId],
     queryFn: () => fetchOrderTimeline(orderId),
+    refetchInterval: 30_000,
   });
   if (timeline.isPending) return <p role="status">Loading order timeline...</p>;
   if (timeline.isError) return <p className="portal-error" role="alert">Order timeline could not be loaded.</p>;
@@ -41,6 +42,7 @@ export default function OrdersPage() {
     queryKey: ["customer-orders", user?.id],
     queryFn: fetchOrders,
     enabled: signedInCustomer,
+    refetchInterval: signedInCustomer ? 30_000 : false,
   });
   const cancel = useMutation({
     mutationFn: cancelOrder,

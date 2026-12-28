@@ -100,11 +100,19 @@ function App() {
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("");
   const [subcategory, setSubcategory] = useState("");
+  const [sort, setSort] = useState<"featured" | "price-asc" | "price-desc" | "name">("featured");
   const [minPrice, setMinPrice] = useState("");
   const [maxPrice, setMaxPrice] = useState("");
   const [inStockOnly, setInStockOnly] = useState(false);
   const [cart, setCart] = useState<CartLine[]>(readCart);
-  const [liked, setLiked] = useState<string[]>([]);
+  const [liked, setLiked] = useState<string[]>(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem("meatify-wishlist-v1") || "[]");
+      return Array.isArray(saved) ? saved.filter((item): item is string => typeof item === "string") : [];
+    } catch {
+      return [];
+    }
+  });
   const [selectedVariations, setSelectedVariations] = useState<Record<string, number>>({});
   const [detailSlug, setDetailSlug] = useState<string | null>(null);
   const [detailVariantId, setDetailVariantId] = useState<number | null>(null);
@@ -131,6 +139,10 @@ function App() {
     };
   }, []);
 
+  useEffect(() => {
+    localStorage.setItem("meatify-wishlist-v1", JSON.stringify(liked));
+  }, [liked]);
+
   const categoriesQuery = useQuery({ queryKey: ["categories"], queryFn: fetchCategories });
   const subcategoriesQuery = useQuery({
     queryKey: ["subcategories", category],
@@ -144,7 +156,7 @@ function App() {
   const detailBase = productDetailQuery.data;
   const detailProduct = detailBase?.variations.find((item) => item.id === detailVariantId) ?? detailBase;
   const productsQuery = useInfiniteQuery({
-    queryKey: ["products", query, category, subcategory, minPrice, maxPrice, inStockOnly],
+    queryKey: ["products", query, category, subcategory, minPrice, maxPrice, inStockOnly, sort],
     initialPageParam: 0,
     queryFn: ({ pageParam }) => fetchProducts({
       q: query || undefined,
@@ -153,6 +165,7 @@ function App() {
       min_price_paise: minPrice ? Math.round(Number(minPrice) * 100) : undefined,
       max_price_paise: maxPrice ? Math.round(Number(maxPrice) * 100) : undefined,
       in_stock: inStockOnly || undefined,
+      sort,
       limit: 100,
       offset: pageParam,
     }),
@@ -452,7 +465,7 @@ function App() {
               <h2>Find your next <em>favourite.</em></h2>
               <p>Carefully prepared cuts, ready for whatever's cooking.</p>
             </div>
-            <a className="text-link" href="#shop" onClick={() => { setCategory(""); setQuery(""); }}>Explore all cuts <ArrowRight size={16} /></a>
+            <a className="text-link" href="#shop" onClick={() => { setCategory(""); setQuery(""); setSort("featured"); }}>Explore all cuts <ArrowRight size={16} /></a>
           </div>
 
           <div className="shop-controls">
@@ -513,6 +526,14 @@ function App() {
             <label>Min price ₹<input aria-label="Minimum price" type="number" min="0" value={minPrice} onChange={(event) => setMinPrice(event.target.value)} /></label>
             <label>Max price ₹<input aria-label="Maximum price" type="number" min="0" value={maxPrice} onChange={(event) => setMaxPrice(event.target.value)} /></label>
             <label className="in-stock-filter"><input type="checkbox" checked={inStockOnly} onChange={(event) => setInStockOnly(event.target.checked)} /> In stock only</label>
+            <label className="sort-filter">Sort
+              <select aria-label="Sort products" value={sort} onChange={(event) => setSort(event.target.value as typeof sort)}>
+                <option value="featured">Featured</option>
+                <option value="price-asc">Price: low to high</option>
+                <option value="price-desc">Price: high to low</option>
+                <option value="name">Name</option>
+              </select>
+            </label>
           </div>
 
           {categoriesQuery.isError && <p className="inline-error" role="alert">Categories couldn't load. Check that the MEATIFY API is running, then refresh.</p>}
@@ -581,7 +602,7 @@ function App() {
               })}
             </div>
           )}
-          <div className="catalog-foot"><span>Showing {productGroups.length} of {productTotal} fresh picks</span><button onClick={() => { setCategory(""); setSubcategory(""); setQuery(""); setMinPrice(""); setMaxPrice(""); setInStockOnly(false); }}>Browse the full range <ArrowDown size={14} /></button></div>
+          <div className="catalog-foot"><span>Showing {productGroups.length} of {productTotal} fresh picks</span><button onClick={() => { setCategory(""); setSubcategory(""); setQuery(""); setMinPrice(""); setMaxPrice(""); setInStockOnly(false); setSort("featured"); }}>Browse the full range <ArrowDown size={14} /></button></div>
           {productsQuery.hasNextPage && (
             <button className="outline-button load-more-products" onClick={() => void productsQuery.fetchNextPage()} disabled={productsQuery.isFetchingNextPage}>
               {productsQuery.isFetchingNextPage ? "Loading more..." : `Load more products (${products.length} of ${productTotal})`}
