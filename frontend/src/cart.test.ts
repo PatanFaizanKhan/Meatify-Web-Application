@@ -28,7 +28,11 @@ const lines: CartLine[] = [{
 }];
 
 describe("browser cart", () => {
-  beforeEach(() => localStorage.clear());
+  beforeEach(() => {
+    localStorage.clear();
+    sessionStorage.clear();
+    sessionStorage.setItem("meatify-access-token", "test-token");
+  });
 
   it("calculates quantities and subtotal in paise", () => {
     expect(cartCount(lines)).toBe(2);

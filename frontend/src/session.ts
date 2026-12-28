@@ -49,5 +49,6 @@ export function saveUser(user: User): void {
 export function clearSession(): void {
   sessionStorage.removeItem("meatify-access-token");
   sessionStorage.removeItem(SESSION_KEY);
+  localStorage.removeItem("meatify-cart-v1");
   notifySessionChange();
 }

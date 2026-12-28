@@ -44,7 +44,11 @@ const product: Product = {
 };
 
 vi.mock("./api", () => ({
+  fetchCart: vi.fn(async () => []),
   fetchCategories: vi.fn(async () => [chicken]),
+  fetchProductDetail: vi.fn(async () => ({ ...product, variations: [product] })),
+  setCartItem: vi.fn(async () => undefined),
+  removeCartItem: vi.fn(async () => undefined),
   fetchSubcategories: vi.fn(async () => [{
     id: 1,
     category_id: chicken.id,
@@ -86,6 +90,17 @@ function renderApp() {
 
 describe("customer storefront", () => {
   beforeEach(() => {
+    saveSession({
+      access_token: "test-token",
+      token_type: "bearer",
+      user: {
+        id: 1,
+        email: "customer@example.com",
+        full_name: "Test Customer",
+        phone: null,
+        role: "customer",
+      },
+    });
     vi.mocked(fetchCategories).mockResolvedValue([chicken]);
     vi.mocked(fetchSubcategories).mockResolvedValue([{
       id: 1,
@@ -121,6 +136,18 @@ describe("customer storefront", () => {
       target: { value: "not available" },
     });
     expect(await screen.findByText("No cuts found")).toBeInTheDocument();
+  });
+
+  it("requires login before adding or retaining cart items", async () => {
+    clearSession();
+    localStorage.setItem("meatify-cart-v1", JSON.stringify([{ product, quantity: 3 }]));
+    renderApp();
+
+    await screen.findByText("Chicken Curry Cut");
+    fireEvent.click(screen.getByRole("button", { name: "Add Chicken Curry Cut to basket" }));
+
+    expect(await screen.findByRole("heading", { name: "Sign in to MEATIFY" })).toBeInTheDocument();
+    expect(localStorage.getItem("meatify-cart-v1")).toBeNull();
   });
 
   it("opens the database-backed Chicken Liver subcategory and adds its product to the basket", async () => {
@@ -304,6 +331,7 @@ describe("customer storefront", () => {
   });
 
   it("shows Login in the top bar when signed out and My account when signed in", async () => {
+    clearSession();
     renderApp();
     const loginLink = screen.getByRole("link", { name: "Login to your account" });
     expect(loginLink).toHaveTextContent("Login");

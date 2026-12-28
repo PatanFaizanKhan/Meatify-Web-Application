@@ -8,6 +8,10 @@ export interface CartLine {
 const STORAGE_KEY = "meatify-cart-v1";
 
 export function readCart(): CartLine[] {
+  if (!sessionStorage.getItem("meatify-access-token")) {
+    localStorage.removeItem(STORAGE_KEY);
+    return [];
+  }
   try {
     const saved: unknown = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
     if (!Array.isArray(saved)) return [];
@@ -26,6 +30,10 @@ export function readCart(): CartLine[] {
 }
 
 export function saveCart(lines: CartLine[]): void {
+  if (!sessionStorage.getItem("meatify-access-token")) {
+    localStorage.removeItem(STORAGE_KEY);
+    return;
+  }
   localStorage.setItem(STORAGE_KEY, JSON.stringify(lines));
 }
 

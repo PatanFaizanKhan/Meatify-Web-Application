@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { isAxiosError } from "axios";
 import { changeCustomerPassword, loginCustomer } from "./api";
+import { Eye, EyeOff } from "lucide-react";
 import { saveSession } from "./session";
 import type { User } from "./types";
 
@@ -18,6 +19,8 @@ export default function PortalLogin({ title, allowedRoles, onAuthenticated }: Pr
   const [temporarySession, setTemporarySession] = useState<Awaited<ReturnType<typeof loginCustomer>> | null>(null);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
+  const [showNewPassword, setShowNewPassword] = useState(false);
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -80,8 +83,17 @@ export default function PortalLogin({ title, allowedRoles, onAuthenticated }: Pr
       <p>{temporarySession ? "Choose a new password before using this portal." : "Sign in with your MEATIFY account to continue."}</p>
       {temporarySession ? (
         <form onSubmit={changeTemporaryPassword}>
-          <label>New password<input type="password" autoComplete="new-password" minLength={8} value={newPassword} onChange={(event) => setNewPassword(event.target.value)} required /></label>
-          <label>Confirm new password<input type="password" autoComplete="new-password" minLength={8} value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} required /></label>
+          <label>New password
+            <div className="password-input-wrap">
+              <input type={showNewPassword ? "text" : "password"} autoComplete="new-password" minLength={8} value={newPassword} onChange={(event) => setNewPassword(event.target.value)} required />
+              <button type="button" className="password-toggle" onClick={() => setShowNewPassword((current) => !current)} aria-label={showNewPassword ? "Hide new password" : "Show new password"}>{showNewPassword ? <EyeOff size={16} /> : <Eye size={16} />}</button>
+            </div>
+          </label>
+          <label>Confirm new password
+            <div className="password-input-wrap">
+              <input type={showNewPassword ? "text" : "password"} autoComplete="new-password" minLength={8} value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} required />
+            </div>
+          </label>
           <small>Use at least 8 characters, including an uppercase letter, a number, and a symbol.</small>
           {message && <p className="portal-error" role="alert">{message}</p>}
           <button className="primary-button" disabled={busy}>{busy ? "Updating password..." : "Change password"}</button>
@@ -89,7 +101,14 @@ export default function PortalLogin({ title, allowedRoles, onAuthenticated }: Pr
       ) : (
         <form onSubmit={submit}>
           <label>Email<input type="email" autoComplete="username" value={email} onChange={(event) => setEmail(event.target.value)} required /></label>
-          <label>Password<input type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} required /></label>
+          <label>Password
+            <div className="password-input-wrap">
+              <input type={showPassword ? "text" : "password"} autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} required />
+              <button type="button" className="password-toggle" onClick={() => setShowPassword((current) => !current)} aria-label={showPassword ? "Hide password" : "Show password"}>
+                {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+              </button>
+            </div>
+          </label>
           {message && <p className="portal-error" role="alert">{message}</p>}
           <button className="primary-button" disabled={busy}>{busy ? "Signing in..." : "Sign in"}</button>
         </form>

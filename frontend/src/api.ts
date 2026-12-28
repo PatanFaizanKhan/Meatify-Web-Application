@@ -256,6 +256,17 @@ export async function setCartItem(productId: number, quantity: number): Promise<
   await api.put(`/api/v1/cart/items/${productId}`, { quantity });
 }
 
+export async function removeCartItem(productId: number): Promise<void> {
+  await api.delete(`/api/v1/cart/items/${productId}`);
+}
+
+export async function fetchCart(): Promise<Array<{ product_id: number; slug: string; quantity: number }>> {
+  const { data } = await api.get<{
+    items: Array<{ product_id: number; slug: string; quantity: number }>;
+  }>("/api/v1/cart");
+  return data.items;
+}
+
 export async function placeCashOrder(payload: {
   address_id: number;
   pincode: string;

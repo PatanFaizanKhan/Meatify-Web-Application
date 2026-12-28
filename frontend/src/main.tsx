@@ -22,6 +22,8 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
           <Route path="/account" element={<OrdersPage />} />
           <Route path="/admin" element={<AdminDashboard />} />
           <Route path="/delivery" element={<DeliveryPortal />} />
+          <Route path="/admin/login" element={<AdminDashboard />} />
+          <Route path="/delivery/login" element={<DeliveryPortal />} />
           <Route path="*" element={<App />} />
         </Routes>
       </BrowserRouter>

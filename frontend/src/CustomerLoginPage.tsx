@@ -20,7 +20,7 @@ export default function CustomerLoginPage() {
     <main className="portal-page customer-auth-page">
       <header className="customer-auth-header">
         <a className="brand" href="/" aria-label="MEATIFY home">
-          <span className="brand-mark"><span /></span>
+          <img className="brand-logo" src="/meatify-logo.svg" alt="" />
           <span className="brand-word">MEATIFY<span className="brand-period">.</span><small>FRESHNESS, DELIVERED</small></span>
         </a>
         <a className="customer-auth-shop-link" href="/">Continue shopping</a>

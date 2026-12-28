@@ -10,6 +10,8 @@ import {
   Check,
   ChefHat,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   Clock,
   Drumstick,
   Egg,
@@ -29,7 +31,7 @@ import {
   UserRound,
   X,
 } from "lucide-react";
-import { checkServiceability, fetchCategories, fetchProductDetail, fetchProducts, fetchSubcategories, searchServiceAreas } from "./api";
+import { checkServiceability, fetchCart, fetchCategories, fetchProductDetail, fetchProducts, fetchSubcategories, removeCartItem, searchServiceAreas, setCartItem } from "./api";
 import { cartCount, cartSubtotalPaise, readCart, saveCart, type CartLine } from "./cart";
 import { categoryImageAltFor, categoryImageFor, categoryImageUrlFor } from "./categoryImages";
 import { readStoredUser, SESSION_CHANGE_EVENT } from "./session";
@@ -104,10 +106,6 @@ function App() {
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("");
   const [subcategory, setSubcategory] = useState("");
-  const [sort, setSort] = useState<"featured" | "price-asc" | "price-desc" | "name">("featured");
-  const [minPrice, setMinPrice] = useState("");
-  const [maxPrice, setMaxPrice] = useState("");
-  const [inStockOnly, setInStockOnly] = useState(false);
   const [cart, setCart] = useState<CartLine[]>(readCart);
   const [liked, setLiked] = useState<string[]>(() => {
     try {
@@ -132,11 +130,41 @@ function App() {
   const [detectingLocation, setDetectingLocation] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [user, setUser] = useState<User | null>(readStoredUser);
+  const [heroSlide, setHeroSlide] = useState(0);
+  const heroSlides = [
+    { image: "/product-images/hero-chicken.jpg", title: "Fresh Chicken", subtitle: "Delivered fresh, cut for your kitchen.", category: "chicken" },
+    { image: "/product-images/hero-mutton.jpg", title: "Premium Quality Mutton", subtitle: "Rich cuts selected for everyday and festive meals.", category: "mutton" },
+    { image: "/product-images/hero-seafood.jpg", title: "Fresh Seafood at Your Doorstep", subtitle: "Cleaned prawns and fresh catch for easy cooking.", category: "seafood" },
+  ];
 
   useEffect(() => {
-    const syncUser = () => setUser(readStoredUser());
+    const syncUser = () => {
+      const nextUser = readStoredUser();
+      setUser(nextUser);
+      if (!nextUser) {
+        setCart([]);
+        saveCart([]);
+        return;
+      }
+      void fetchCart()
+        .then(async (items) => {
+          const lines = await Promise.all(items.map(async (item) => {
+            try {
+              const detail = await fetchProductDetail(item.slug);
+              const product = detail.variations.find((variation) => variation.id === item.product_id) ?? detail;
+              return { product, quantity: item.quantity };
+            } catch {
+              return null;
+            }
+          }));
+          setCart(lines.filter((line): line is CartLine => line !== null));
+          saveCart(lines.filter((line): line is CartLine => line !== null));
+        })
+        .catch(() => setCart([]));
+    };
     window.addEventListener(SESSION_CHANGE_EVENT, syncUser);
     window.addEventListener("storage", syncUser);
+    syncUser();
     return () => {
       window.removeEventListener(SESSION_CHANGE_EVENT, syncUser);
       window.removeEventListener("storage", syncUser);
@@ -146,6 +174,13 @@ function App() {
   useEffect(() => {
     localStorage.setItem("meatify-wishlist-v1", JSON.stringify(liked));
   }, [liked]);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setHeroSlide((current) => (current + 1) % heroSlides.length);
+    }, 5500);
+    return () => window.clearInterval(timer);
+  }, [heroSlides.length]);
 
   const categoriesQuery = useQuery({ queryKey: ["categories"], queryFn: fetchCategories });
   const subcategoriesQuery = useQuery({
@@ -160,16 +195,12 @@ function App() {
   const detailBase = productDetailQuery.data;
   const detailProduct = detailBase?.variations.find((item) => item.id === detailVariantId) ?? detailBase;
   const productsQuery = useInfiniteQuery({
-    queryKey: ["products", query, category, subcategory, minPrice, maxPrice, inStockOnly, sort],
+    queryKey: ["products", query, category, subcategory],
     initialPageParam: 0,
     queryFn: ({ pageParam }) => fetchProducts({
       q: query || undefined,
       category: category || undefined,
       subcategory: subcategory || undefined,
-      min_price_paise: minPrice ? Math.round(Number(minPrice) * 100) : undefined,
-      max_price_paise: maxPrice ? Math.round(Number(maxPrice) * 100) : undefined,
-      in_stock: inStockOnly || undefined,
-      sort,
       limit: 100,
       offset: pageParam,
     }),
@@ -211,26 +242,37 @@ function App() {
   }
 
   function addToCart(product: Product) {
+    if (!readStoredUser()) {
+      updateCart([]);
+      setCheckoutOpen(true);
+      setCartOpen(true);
+      return;
+    }
     const found = cart.find((line) => line.product.id === product.id);
-    updateCart(
-      found
-        ? cart.map((line) =>
-            line.product.id === product.id ? { ...line, quantity: line.quantity + 1 } : line,
-          )
-        : [...cart, { product, quantity: 1 }],
-    );
+    const next = found
+      ? cart.map((line) =>
+          line.product.id === product.id ? { ...line, quantity: line.quantity + 1 } : line,
+        )
+      : [...cart, { product, quantity: 1 }];
+    updateCart(next);
+    const quantity = next.find((line) => line.product.id === product.id)?.quantity ?? 1;
+    void setCartItem(product.id, quantity).catch(() => undefined);
     setCheckoutOpen(false);
     setCartOpen(true);
   }
 
   function changeQuantity(productId: number, difference: number) {
-    updateCart(
-      cart
-        .map((line) =>
-          line.product.id === productId ? { ...line, quantity: line.quantity + difference } : line,
-        )
-        .filter((line) => line.quantity > 0),
-    );
+    const next = cart
+      .map((line) =>
+        line.product.id === productId ? { ...line, quantity: line.quantity + difference } : line,
+      )
+      .filter((line) => line.quantity > 0);
+    updateCart(next);
+    if (readStoredUser()) {
+      const nextQuantity = next.find((line) => line.product.id === productId)?.quantity;
+      if (nextQuantity) void setCartItem(productId, nextQuantity).catch(() => undefined);
+      else void removeCartItem(productId).catch(() => undefined);
+    }
   }
 
   function applyServiceableArea(result: {
@@ -360,14 +402,23 @@ function App() {
             {mobileMenuOpen ? <X size={21} /> : <Menu size={21} />}
           </button>
           <a className="brand" href="#" aria-label="MEATIFY home">
-            <span className="brand-mark"><span /></span>
+            <img className="brand-logo" src="/meatify-logo.svg" alt="" />
             <span className="brand-word">MEATIFY<span className="brand-period">.</span><small>FRESHNESS, DELIVERED</small></span>
           </a>
+          <button
+            className="header-location"
+            onClick={() => { setPinInput(pincode); setLocationOpen(true); setLocationMessage(""); }}
+            aria-label="Choose delivery location"
+          >
+            <MapPin size={15} />
+            <span><small>DELIVERING TO</small><strong>{areaName ? `${areaName} (${pincode})` : "Choose area"}</strong></span>
+            <ChevronDown size={13} />
+          </button>
           <nav className={`main-nav ${mobileMenuOpen ? "nav-open" : ""}`} aria-label="Main navigation">
-            <a href="#shop" onClick={() => selectCategoryAndScroll("chicken")}>Chicken</a>
-            <a href="#shop" onClick={() => selectCategoryAndScroll("mutton")}>Mutton</a>
-            <a href="#shop" onClick={() => selectCategoryAndScroll("seafood")}>Seafood</a>
-            <a href="#shop" onClick={() => selectCategoryAndScroll("eggs")}>Eggs</a>
+            <a className={category === "chicken" ? "active" : ""} href="#shop" onClick={() => selectCategoryAndScroll("chicken")}>Chicken</a>
+            <a className={category === "mutton" ? "active" : ""} href="#shop" onClick={() => selectCategoryAndScroll("mutton")}>Mutton</a>
+            <a className={category === "seafood" ? "active" : ""} href="#shop" onClick={() => selectCategoryAndScroll("seafood")}>Seafood</a>
+            <a className={category === "eggs" ? "active" : ""} href="#shop" onClick={() => selectCategoryAndScroll("eggs")}>Eggs</a>
             <a href="#promise" onClick={() => setMobileMenuOpen(false)}>Our promise</a>
           </nav>
           <div className="header-actions">
@@ -390,7 +441,7 @@ function App() {
           <div className="hero-content">
             <div className="eyebrow"><span className="eyebrow-line" /> CHICKEN · MUTTON · SEAFOOD · EGGS</div>
             <h1>Four fresh specialties.<br /><em>Zero compromises.</em></h1>
-            <p>Exclusively fresh Chicken, Mutton, Fish & Seafood, and Eggs — cut to order after you order, chilled 0–4°C, and delivered in 90 minutes across Bangalore.</p>
+            <p>Exclusively fresh Chicken, Mutton, Fish & Seafood, and Eggs — cut to order after you order and delivered across Bangalore.</p>
             <a className="primary-button" href="#shop">Shop fresh cuts <ArrowRight size={17} /></a>
             <div className="hero-specialties" aria-label="Our four fresh categories">
               {SPECIALTY_PILLARS.map(({ slug, title, Icon }) => (
@@ -401,17 +452,38 @@ function App() {
             </div>
             <div className="hero-note"><Check size={14} /><span>100% chemical-free, net-weight cuts — never frozen.</span></div>
           </div>
-          <div className="hero-art" role="img" aria-label="Freshly prepared meal with premium cuts">
-            <div className="hero-image" />
-            <div className="fresh-stamp"><span>CHILLED</span><strong>0–4°C<br />fresh</strong><small>· NEVER FROZEN ·</small></div>
-            <div className="hero-caption"><span>01 / 03</span><span>Cut fresh after you order</span></div>
+          <div className="hero-art hero-slideshow" aria-live="polite">
+            {heroSlides.map((slide, index) => (
+              <article
+                key={slide.category}
+                className={`hero-slide ${index === heroSlide ? "active" : ""}`}
+                style={{ backgroundImage: `linear-gradient(90deg,#20251f55,#20251f05),url("${slide.image}")` }}
+                aria-hidden={index !== heroSlide}
+              >
+                <div className="hero-slide-copy">
+                  <span>MEATIFY FRESH PICKS</span>
+                  <strong>{slide.title}</strong>
+                  <p>{slide.subtitle}</p>
+                  <button type="button" onClick={() => selectCategoryAndScroll(slide.category)}>
+                    Shop now <ArrowRight size={15} />
+                  </button>
+                </div>
+              </article>
+            ))}
+            <button className="hero-arrow hero-arrow-left" type="button" aria-label="Previous promotional slide" onClick={() => setHeroSlide((heroSlide - 1 + heroSlides.length) % heroSlides.length)}><ChevronLeft size={20} /></button>
+            <button className="hero-arrow hero-arrow-right" type="button" aria-label="Next promotional slide" onClick={() => setHeroSlide((heroSlide + 1) % heroSlides.length)}><ChevronRight size={20} /></button>
+            <div className="hero-dots" aria-label="Choose promotional slide">
+              {heroSlides.map((slide, index) => (
+                <button key={slide.category} type="button" className={index === heroSlide ? "active" : ""} aria-label={`Show ${slide.title}`} onClick={() => setHeroSlide(index)} />
+              ))}
+            </div>
           </div>
           <div className="hero-side-label">ONLY CHICKEN, MUTTON, SEAFOOD & EGGS — BANGALORE</div>
         </section>
 
         <section className="trust-strip" id="promise">
           <div><ShieldCheck /><span><strong>100% chemical-free</strong><small>No ammonia, chlorine, or antibiotics</small></span></div>
-          <div><Snowflake /><span><strong>Chilled 0–4°C always</strong><small>Never frozen, farm & coast to door</small></span></div>
+          <div><Snowflake /><span><strong>Fresh and safely chilled</strong><small>Carefully packed for every delivery</small></span></div>
           <div><Award /><span><strong>Net weight promise</strong><small>Pay only for cleaned, ready cuts</small></span></div>
           <div><Clock /><span><strong>90-min Bangalore delivery</strong><small>Cut fresh after you place your order</small></span></div>
         </section>
@@ -469,7 +541,7 @@ function App() {
               <h2>Find your next <em>favourite.</em></h2>
               <p>Carefully prepared cuts, ready for whatever's cooking.</p>
             </div>
-            <a className="text-link" href="#shop" onClick={() => { setCategory(""); setQuery(""); setSort("featured"); }}>Explore all cuts <ArrowRight size={16} /></a>
+            <a className="text-link" href="#shop" onClick={() => { setCategory(""); setQuery(""); }}>Explore all cuts <ArrowRight size={16} /></a>
           </div>
 
           <div className="shop-controls">
@@ -526,20 +598,6 @@ function App() {
               ))}
             </div>
           )}
-          <div className="catalog-filters">
-            <label>Min price ₹<input aria-label="Minimum price" type="number" min="0" value={minPrice} onChange={(event) => setMinPrice(event.target.value)} /></label>
-            <label>Max price ₹<input aria-label="Maximum price" type="number" min="0" value={maxPrice} onChange={(event) => setMaxPrice(event.target.value)} /></label>
-            <label className="in-stock-filter"><input type="checkbox" checked={inStockOnly} onChange={(event) => setInStockOnly(event.target.checked)} /> In stock only</label>
-            <label className="sort-filter">Sort
-              <select aria-label="Sort products" value={sort} onChange={(event) => setSort(event.target.value as typeof sort)}>
-                <option value="featured">Featured</option>
-                <option value="price-asc">Price: low to high</option>
-                <option value="price-desc">Price: high to low</option>
-                <option value="name">Name</option>
-              </select>
-            </label>
-          </div>
-
           {categoriesQuery.isError && <p className="inline-error" role="alert">Categories couldn't load. Check that the MEATIFY API is running, then refresh.</p>}
           {productsQuery.isPending ? (
             <div className="product-grid" aria-label="Loading products">{[1, 2, 3, 4].map((item) => <div className="product-skeleton" key={item} />)}</div>
@@ -563,7 +621,7 @@ function App() {
                       {index === 0 ? (
                         <span className="product-tag">BESTSELLER</span>
                       ) : (
-                        <span className="product-tag">CHILLED 0–4°C</span>
+                        <span className="product-tag">FRESH CUT</span>
                       )}
                       <button className={`wishlist-button ${isLiked ? "liked" : ""}`} aria-label={`${isLiked ? "Remove" : "Add"} ${product.name} ${isLiked ? "from" : "to"} wishlist`} onClick={() => setLiked(isLiked ? liked.filter((slug) => slug !== product.slug) : [...liked, product.slug])}>
                         <Heart size={17} fill={isLiked ? "currentColor" : "none"} />
@@ -606,7 +664,7 @@ function App() {
               })}
             </div>
           )}
-          <div className="catalog-foot"><span>Showing {productGroups.length} of {productTotal} fresh picks</span><button onClick={() => { setCategory(""); setSubcategory(""); setQuery(""); setMinPrice(""); setMaxPrice(""); setInStockOnly(false); setSort("featured"); }}>Browse the full range <ArrowDown size={14} /></button></div>
+          <div className="catalog-foot"><span>Showing {productGroups.length} of {productTotal} fresh picks</span><button onClick={() => { setCategory(""); setSubcategory(""); setQuery(""); }}>Browse the full range <ArrowDown size={14} /></button></div>
           {productsQuery.hasNextPage && (
             <button className="outline-button load-more-products" onClick={() => void productsQuery.fetchNextPage()} disabled={productsQuery.isFetchingNextPage}>
               {productsQuery.isFetchingNextPage ? "Loading more..." : `Load more products (${products.length} of ${productTotal})`}
@@ -665,7 +723,7 @@ function App() {
       </main>
 
       <footer id="footer">
-        <a className="brand footer-brand" href="#"><span className="brand-mark"><span /></span><span className="brand-word">MEATIFY<span className="brand-period">.</span><small>FRESHNESS, DELIVERED</small></span></a>
+        <a className="brand footer-brand" href="#"><img className="brand-logo" src="/meatify-logo.svg" alt="" /><span className="brand-word">MEATIFY<span className="brand-period">.</span><small>FRESHNESS, DELIVERED</small></span></a>
         <p>Thoughtful sourcing. Fresh cuts.<br />Good food, delivered across Bangalore.</p>
         <nav className="staff-links" aria-label="Staff portals">
           <a href="/admin">Admin portal</a>
