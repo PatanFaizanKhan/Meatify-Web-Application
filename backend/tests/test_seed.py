@@ -126,6 +126,8 @@ def test_seed_creates_unique_subcategories_and_only_maps_available_cut_photos(mo
             ):
                 if subcategory.name == "Mutton Curry Cuts":
                     subcategory.image_url = "/product-images/mutton-curry-cuts.jpg"
+                elif subcategory.name == "Boneless Mutton":
+                    subcategory.image_alt = "Fresh raw boneless lamb slices"
                 elif subcategory.name != "Mutton Kheema":
                     subcategory.image_url = "/product-images/goat-curry.jpg"
             custom_product = db.query(Product).filter_by(slug="boneless-chicken-breast").one()
@@ -163,6 +165,11 @@ def test_seed_creates_unique_subcategories_and_only_maps_available_cut_photos(mo
                     Subcategory.category_id == mutton.id
                 )
             }
+            boneless_subcategory = db.query(Subcategory).filter_by(
+                category_id=mutton.id,
+                name="Boneless Mutton",
+            ).one()
+            assert boneless_subcategory.image_alt == "Fresh raw boneless mutton cubes"
             assert subcategories_by_name == {
                 "Boneless Mutton": "/product-images/mutton-boneless.jpg",
                 "Mutton Curry Cuts": "/product-images/mutton-curry-cut.jpg",

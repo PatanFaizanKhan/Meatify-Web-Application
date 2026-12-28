@@ -256,6 +256,21 @@ describe("customer storefront", () => {
     expect(image).toHaveAttribute("src", "/product-images/chicken-category.jpg");
   });
 
+  it("uses the supplied Mutton Boneless photo with an accurate image description", async () => {
+    const muttonProduct: Product = {
+      ...product,
+      name: "Mutton Boneless Cubes",
+      image_url: "/product-images/mutton-boneless.jpg",
+      category: { ...chicken, id: 2, name: "Mutton", slug: "mutton" },
+    };
+    vi.mocked(fetchProducts).mockResolvedValueOnce({ items: [muttonProduct], total: 1 });
+
+    renderApp();
+
+    const image = await screen.findByRole("img", { name: "Fresh raw boneless mutton cubes" });
+    expect(image).toHaveAttribute("src", "/product-images/mutton-boneless.jpg");
+  });
+
   it("shows all four supplied category photos on the customer dashboard", async () => {
     vi.mocked(fetchCategories).mockResolvedValueOnce([
       chicken,

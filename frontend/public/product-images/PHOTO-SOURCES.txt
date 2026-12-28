@@ -24,6 +24,9 @@ classic-eggs-bowl.jpg
 mutton-curry-cut.jpg
   Supplied raw bone-in mutton photo for the Mutton Curry Cuts subcategory and product.
 
+mutton-boneless.jpg
+  Supplied raw boneless mutton photo for the Mutton Boneless subcategory and products.
+
 mutton-biryani-cuts.jpg
   Supplied raw bone-in mutton photo for the medium Mutton Curry Cut product.
 

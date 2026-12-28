@@ -60,7 +60,7 @@ SUBCATEGORY_IMAGE_DEFAULTS = {
     ),
     ("mutton", "Boneless Mutton"): (
         "/product-images/mutton-boneless.jpg",
-        "Fresh raw boneless lamb slices",
+        "Fresh raw boneless mutton cubes",
     ),
     ("mutton", "Mutton Curry Cuts"): (
         "/product-images/mutton-curry-cut.jpg",
@@ -676,6 +676,12 @@ def seed() -> None:
                         category_slug == "seafood"
                         and product.subcategory == "Fish"
                         and subcategory.image_url == "/product-images/pomfret.png"
+                    )
+                    or (
+                        category_slug == "mutton"
+                        and product.subcategory == "Boneless Mutton"
+                        and subcategory.image_url == image_url
+                        and subcategory.image_alt == "Fresh raw boneless lamb slices"
                     )
                 ):
                     subcategory.image_url = image_url
