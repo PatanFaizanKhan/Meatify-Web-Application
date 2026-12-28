@@ -122,9 +122,9 @@ function App() {
   const [cartOpen, setCartOpen] = useState(false);
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [locationOpen, setLocationOpen] = useState(false);
-  const [pincode, setPincode] = useState(localStorage.getItem("meatify-pincode") || "");
-  const [areaName, setAreaName] = useState(localStorage.getItem("meatify-area") || "");
-  const [pinInput, setPinInput] = useState(localStorage.getItem("meatify-pincode") || "");
+  const [pincode, setPincode] = useState("");
+  const [areaName, setAreaName] = useState("");
+  const [pinInput, setPinInput] = useState("");
   const [locationMessage, setLocationMessage] = useState("");
   const [checkingPin, setCheckingPin] = useState(false);
   const [detectingLocation, setDetectingLocation] = useState(false);
@@ -174,6 +174,11 @@ function App() {
   useEffect(() => {
     localStorage.setItem("meatify-wishlist-v1", JSON.stringify(liked));
   }, [liked]);
+
+  useEffect(() => {
+    localStorage.removeItem("meatify-pincode");
+    localStorage.removeItem("meatify-area");
+  }, []);
 
   useEffect(() => {
     const timer = window.setInterval(() => {
@@ -282,8 +287,6 @@ function App() {
     minimum_order_paise?: number | null;
   }) {
     const resolvedArea = result.area?.trim() || "Bengaluru";
-    localStorage.setItem("meatify-pincode", result.pincode);
-    localStorage.setItem("meatify-area", resolvedArea);
     setPincode(result.pincode);
     setAreaName(resolvedArea);
     setPinInput(result.pincode);

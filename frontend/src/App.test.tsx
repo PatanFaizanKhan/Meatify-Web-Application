@@ -107,6 +107,21 @@ describe("customer storefront", () => {
     expect(document.querySelector(".site-header .brand-logo")).toBeNull();
   });
 
+  it("asks the customer to check the delivery area again after a page reload", async () => {
+    localStorage.setItem("meatify-pincode", "560038");
+    localStorage.setItem("meatify-area", "Indiranagar");
+    renderApp();
+
+    expect(screen.getByText("Choose area")).toBeInTheDocument();
+    await waitFor(() => {
+      expect(localStorage.getItem("meatify-pincode")).toBeNull();
+      expect(localStorage.getItem("meatify-area")).toBeNull();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Choose your area" }));
+    expect(screen.getByRole("textbox", { name: "Area name or 6-digit PIN code" })).toHaveValue("");
+  });
+
   beforeEach(() => {
     saveSession({
       access_token: "test-token",
@@ -310,7 +325,6 @@ describe("customer storefront", () => {
   });
 
   it("recalculates the delivery quote as the basket subtotal changes", async () => {
-    localStorage.setItem("meatify-pincode", "560038");
     vi.mocked(checkServiceability).mockImplementation(async (pincode, subtotal) => ({
       pincode,
       serviceable: true,
@@ -323,6 +337,13 @@ describe("customer storefront", () => {
 
     renderApp();
     await screen.findByText("Chicken Curry Cut");
+    fireEvent.click(screen.getByRole("button", { name: "Choose your area" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Area name or 6-digit PIN code" }), {
+      target: { value: "Indiranagar" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Check area/i }));
+    expect(await screen.findByText(/Good news — we deliver to Indiranagar \(560038\)/)).toBeInTheDocument();
+
     fireEvent.click(screen.getByRole("button", { name: "Add Chicken Curry Cut to basket" }));
 
     expect(await screen.findByText(/Add ₹211 more for free delivery/)).toBeInTheDocument();
