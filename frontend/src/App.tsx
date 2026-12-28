@@ -385,14 +385,6 @@ function App() {
   return (
     <div className="min-h-screen bg-cream text-ink">
       <div className="announcement">
-        <button
-          className="top-location-button"
-          onClick={() => { setPinInput(pincode); setLocationOpen(true); setLocationMessage(""); }}
-        >
-          <MapPin size={14} />
-          <span><small>DELIVERING TO</small><strong>{areaName ? `${areaName} (${pincode})` : pincode || "Choose your area"}</strong></span>
-          <ChevronDown size={13} />
-        </button>
         <span className="announcement-message">FRESH CUTS. THOUGHTFULLY SOURCED.</span>
         <span className="announcement-right"><Truck size={14} /> Delivery across Bangalore</span>
       </div>
@@ -408,7 +400,7 @@ function App() {
           <button
             className="header-location"
             onClick={() => { setPinInput(pincode); setLocationOpen(true); setLocationMessage(""); }}
-            aria-label="Choose delivery location"
+            aria-label="Choose your area"
           >
             <MapPin size={15} />
             <span><small>DELIVERING TO</small><strong>{areaName ? `${areaName} (${pincode})` : "Choose area"}</strong></span>
