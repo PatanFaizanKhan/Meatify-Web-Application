@@ -385,14 +385,7 @@ function App() {
   return (
     <div className="min-h-screen bg-cream text-ink">
       <div className="announcement">
-        <span className="announcement-message">FRESH CUTS. THOUGHTFULLY SOURCED.</span>
-        <span className="announcement-right"><Truck size={14} /> Delivery across Bangalore</span>
-      </div>
-      <header className="site-header">
-        <div className="header-inner">
-          <button className="mobile-menu icon-button" aria-label={mobileMenuOpen ? "Close menu" : "Open menu"} aria-expanded={mobileMenuOpen} onClick={() => setMobileMenuOpen(!mobileMenuOpen)}>
-            {mobileMenuOpen ? <X size={21} /> : <Menu size={21} />}
-          </button>
+        <div className="announcement-branding">
           <a className="brand" href="#" aria-label="MEATIFY home">
             <img className="brand-logo" src="/meatify-logo.svg" alt="" />
             <span className="brand-word">MEATIFY<span className="brand-period">.</span><small>FRESHNESS, DELIVERED</small></span>
@@ -405,6 +398,15 @@ function App() {
             <MapPin size={15} />
             <span><small>DELIVERING TO</small><strong>{areaName ? `${areaName} (${pincode})` : "Choose area"}</strong></span>
             <ChevronDown size={13} />
+          </button>
+        </div>
+        <span className="announcement-message">FRESH CUTS. THOUGHTFULLY SOURCED.</span>
+        <span className="announcement-right"><Truck size={14} /> Delivery across Bangalore</span>
+      </div>
+      <header className="site-header">
+        <div className="header-inner">
+          <button className="mobile-menu icon-button" aria-label={mobileMenuOpen ? "Close menu" : "Open menu"} aria-expanded={mobileMenuOpen} onClick={() => setMobileMenuOpen(!mobileMenuOpen)}>
+            {mobileMenuOpen ? <X size={21} /> : <Menu size={21} />}
           </button>
           <nav className={`main-nav ${mobileMenuOpen ? "nav-open" : ""}`} aria-label="Main navigation">
             <a className={category === "chicken" ? "active" : ""} href="#shop" onClick={() => selectCategoryAndScroll("chicken")}>Chicken</a>

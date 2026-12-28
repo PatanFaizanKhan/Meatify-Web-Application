@@ -89,6 +89,18 @@ function renderApp() {
 }
 
 describe("customer storefront", () => {
+  it("shows the brand and delivery selector together at the top left", async () => {
+    renderApp();
+
+    const brand = screen.getByRole("link", { name: "MEATIFY home" });
+    const announcement = brand.closest(".announcement");
+
+    expect(announcement).not.toBeNull();
+    expect(announcement).toContainElement(screen.getByRole("button", { name: "Choose your area" }));
+    expect(announcement?.querySelectorAll(".brand-logo")).toHaveLength(1);
+    expect(document.querySelector(".site-header .brand-logo")).toBeNull();
+  });
+
   beforeEach(() => {
     saveSession({
       access_token: "test-token",
