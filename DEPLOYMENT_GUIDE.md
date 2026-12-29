@@ -14,7 +14,7 @@ No credentials belong in the repository. `DATABASE_URL` is sourced from the Rend
 
 ## Backend environment variables
 
-The initial Admin and Delivery accounts are provisioned during backend startup after migrations. The Admin email is preconfigured as `admin@meatify.in`; set its password in Render's Environment UI. Each email/password pair is optional, but if provisioning that role, set both values. Passwords must be at least 12 characters. Names default to the values below when omitted. Passwords are hashed before storage. Existing active accounts with the same email are left unchanged; bootstrap does not reset an existing password. New bootstrap accounts must change their password at first sign-in.
+The initial Admin and Delivery accounts are provisioned during backend startup after migrations. The Admin email is preconfigured as `meatify@gmail.com`; set its password in Render's Environment UI. Each email/password pair is optional, but if provisioning that role, set both values. Passwords must be at least 12 characters. Names default to the values below when omitted. Passwords are hashed before storage. Existing active accounts with the same email are left unchanged; bootstrap does not reset an existing password. New bootstrap accounts must change their password at first sign-in.
 
 | Variable | Required when provisioning | Purpose |
 |---|---:|---|
