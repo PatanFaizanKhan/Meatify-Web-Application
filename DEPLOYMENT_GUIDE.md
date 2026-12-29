@@ -14,7 +14,7 @@ No credentials belong in the repository. `DATABASE_URL` is sourced from the Rend
 
 ## Backend environment variables
 
-The initial Admin and Delivery accounts are provisioned during backend startup after migrations. The Admin email is preconfigured as `meatify@gmail.com`; set its password in Render's Environment UI. Each email/password pair is optional, but if provisioning that role, set both values. Passwords must be at least 12 characters. Names default to the values below when omitted. Passwords are hashed before storage. Existing active accounts with the same email are left unchanged; bootstrap does not reset an existing password. New bootstrap accounts must change their password at first sign-in.
+The initial Admin and Delivery accounts can be provisioned during backend startup after migrations. The Admin email and name default to `admin@meatify.in` and `Meatify Administrator`. Each email/password pair is optional, but if using startup provisioning, set both values. Passwords must be at least 12 characters and include an uppercase letter, a number, and a special character. Passwords are hashed before storage. Existing active accounts with the same email are left unchanged; startup bootstrap does not reset an existing password. New bootstrap accounts must change their password at first sign-in.
 
 | Variable | Required when provisioning | Purpose |
 |---|---:|---|
@@ -38,13 +38,15 @@ Password recovery requires:
 
 Set secrets in Render's environment UI, not in GitHub files. After changing environment variables, save and redeploy/restart the backend. Admin and Delivery sign-in are at `/admin/login` and `/delivery/login`; only accounts with the `admin` role can access Admin APIs. To recover an existing Admin account, configure SMTP and use **Forgot password?**. The account bootstrap does not overwrite existing credentials.
 
-If the Admin email already exists but its password needs to be synchronized with the configured Render secret, run this once from the `meatify-api` service shell after setting both Admin environment variables:
+To create the configured initial Admin with a cryptographically generated temporary password, or reset that same active Admin, run this once from the authenticated, interactive `meatify-api` service shell:
 
-```powershell
-python -m app.admin_setup --reset-existing-password
+```text
+python -m app.admin_setup --generate-password
 ```
 
-The command reads the password from the service environment, hashes it, revokes old sessions, and requires a password change at next sign-in. It refuses to modify an inactive account or an account with a different role. Do not pass passwords as command arguments.
+The command uses the configured `MEATIFY_INITIAL_ADMIN_EMAIL`, hashes the generated password, revokes old sessions on reset, and requires a password change at next sign-in. It refuses to print the password unless standard output is an interactive terminal, and refuses to create another Admin if an Admin already exists under a different email. The credentials are printed once in that private shell; store them securely and do not copy them into deployment logs or source control. If a different-email Admin already exists, first decide which account should remain the administrator and configure `MEATIFY_INITIAL_ADMIN_EMAIL` accordingly. Do not pass passwords as command arguments.
+
+Alternatively, to reset the matching Admin to a password already configured as a Render secret, run `python -m app.admin_setup --reset-existing-password` from the service shell. This hashes the configured password, revokes old sessions, and requires a password change at next sign-in. The command refuses to modify an inactive account or an account with a different role.
 
 ## Important deployment limits
 

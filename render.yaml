@@ -19,11 +19,11 @@ services:
       - key: JWT_SECRET
         generateValue: true
       - key: MEATIFY_INITIAL_ADMIN_EMAIL
-        value: meatify@gmail.com
+        value: admin@meatify.in
       - key: MEATIFY_INITIAL_ADMIN_PASSWORD
         sync: false
       - key: MEATIFY_INITIAL_ADMIN_NAME
-        value: MEATIFY Initial Administrator
+        value: Meatify Administrator
       - key: MEATIFY_INITIAL_DELIVERY_EMAIL
         sync: false
       - key: MEATIFY_INITIAL_DELIVERY_PASSWORD

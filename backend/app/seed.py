@@ -230,9 +230,14 @@ def _bootstrap_initial_account(
     default_name: str,
     *,
     reset_existing_password: bool = False,
+    password_override: str | None = None,
 ) -> Literal["unconfigured", "unchanged", "reset", "created"]:
     email = os.getenv(f"{prefix}_EMAIL", "").strip().lower()
-    password = os.getenv(f"{prefix}_PASSWORD", "")
+    password = (
+        password_override
+        if password_override is not None
+        else os.getenv(f"{prefix}_PASSWORD", "")
+    )
     full_name = os.getenv(f"{prefix}_NAME", default_name).strip()
     configured = (bool(email), bool(password))
     if not any(configured):
