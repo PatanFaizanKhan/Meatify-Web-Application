@@ -22,20 +22,21 @@ import {
   MapPin,
   Menu,
   Minus,
+  Pause,
+  Play,
   Plus,
   Search,
   ShieldCheck,
   ShoppingBag,
   Snowflake,
-  Truck,
   UserRound,
   X,
 } from "lucide-react";
-import { checkServiceability, fetchCart, fetchCategories, fetchProductDetail, fetchProducts, fetchSubcategories, removeCartItem, searchServiceAreas, setCartItem } from "./api";
+import { checkServiceability, fetchActiveOffers, fetchCart, fetchCategories, fetchProductDetail, fetchProducts, fetchSubcategories, removeCartItem, searchServiceAreas, setCartItem } from "./api";
 import { cartCount, cartSubtotalPaise, clearGuestCart, readCart, readGuestCart, saveCart, type CartLine } from "./cart";
 import { categoryImageAltFor, categoryImageFor, categoryImageUrlFor } from "./categoryImages";
 import { readStoredUser, SESSION_CHANGE_EVENT } from "./session";
-import type { Product, Subcategory, User } from "./types";
+import type { Offer, Product, Subcategory, User } from "./types";
 
 const money = (paise: number) =>
   new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 }).format(paise / 100);
@@ -83,6 +84,102 @@ const productImageAltFor = (product: Product) => {
   const galleryAlt = product.images.find((image) => image.image_url === imageUrl)?.alt_text;
   return galleryAlt || (imageUrl && PRODUCT_IMAGE_ALT_TEXTS[imageUrl]) || product.name;
 };
+
+function groupProducts(products: Product[]): Product[][] {
+  return Object.values(products.reduce<Record<string, Product[]>>((groups, product) => {
+    const key = product.variation_group || product.slug;
+    (groups[key] ??= []).push(product);
+    return groups;
+  }, {}));
+}
+
+interface ProductShelfProps {
+  id: string;
+  eyebrow: string;
+  title: string;
+  description: string;
+  products: Product[];
+  isError: boolean;
+  onSelect: (product: Product) => void;
+  onAdd: (product: Product) => void;
+}
+
+function ProductShelf({
+  id,
+  eyebrow,
+  title,
+  description,
+  products,
+  isError,
+  onSelect,
+  onAdd,
+}: ProductShelfProps) {
+  const groups = groupProducts(products).slice(0, 4);
+  if (!isError && groups.length === 0) return null;
+
+  return (
+    <section className="home-shelf" aria-labelledby={`${id}-title`}>
+      <div className="home-shelf-heading">
+        <div>
+          <div className="eyebrow"><span className="eyebrow-line" /> {eyebrow}</div>
+          <h2 id={`${id}-title`}>{title}</h2>
+          <p>{description}</p>
+        </div>
+        <a className="text-link" href="#shop">Explore the shop <ArrowRight size={16} /></a>
+      </div>
+      {isError ? (
+        <p className="inline-error" role="alert">{title} couldn't load. Please try again later.</p>
+      ) : (
+        <div className="home-shelf-grid">
+          {groups.map((variations) => {
+            const product = variations.find((item) => item.available_quantity > 0) ?? variations[0];
+            return (
+              <article className="shelf-product-card" key={variations[0].variation_group || product.slug}>
+                <button
+                  type="button"
+                  className="shelf-product-image"
+                  onClick={() => onSelect(product)}
+                  aria-label={`View details for ${product.name}`}
+                >
+                  <img
+                    src={productImageFor(product)}
+                    alt={productImageAltFor(product)}
+                    loading="lazy"
+                    decoding="async"
+                    onError={(event) => {
+                      event.currentTarget.src = placeholderFor(product.category.slug);
+                    }}
+                  />
+                </button>
+                <div className="shelf-product-copy">
+                  <span>{product.category.name}</span>
+                  <h3><button type="button" onClick={() => onSelect(product)}>{product.name}</button></h3>
+                  <p>{money(product.price_paise)} <small>/ {product.unit_label}</small></p>
+                  <button
+                    type="button"
+                    className="shelf-add-button"
+                    disabled={product.available_quantity === 0}
+                    onClick={() => onAdd(product)}
+                    aria-label={`Add ${product.name} to basket`}
+                  >
+                    {product.available_quantity === 0 ? "Out of stock" : "Add to basket"}
+                    {product.available_quantity > 0 && <Plus size={15} />}
+                  </button>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function offerHeadline(offer: Offer): string {
+  return offer.discount_type === "percentage"
+    ? `${offer.discount_value}% off`
+    : `${money(offer.discount_value)} off`;
+}
 
 const SPECIALTY_PILLARS = [
   {
@@ -145,11 +242,32 @@ function App() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [user, setUser] = useState<User | null>(readStoredUser);
   const [heroSlide, setHeroSlide] = useState(0);
+  const [heroPaused, setHeroPaused] = useState(false);
   const heroSlides = [
-    { image: "/product-images/chicken-category.jpg", title: "Fresh Chicken", subtitle: "Delivered fresh, cut for your kitchen.", category: "chicken" },
-    { image: "/product-images/mutton-category.jpg", title: "Premium Quality Mutton", subtitle: "Rich cuts selected for everyday and festive meals.", category: "mutton" },
-    { image: "/product-images/fish-category.jpg", title: "Fresh Seafood at Your Doorstep", subtitle: "Cleaned prawns and fresh catch for easy cooking.", category: "seafood" },
-    { image: "/product-images/eggs-category.jpg", title: "Farm-Fresh Eggs", subtitle: "Carefully selected eggs for everyday meals.", category: "eggs" },
+    {
+      image: "/product-images/hero-chicken.jpg",
+      alt: "Fresh chicken cuts ready for cooking",
+      eyebrow: "FRESHLY PREPPED, DAILY",
+      title: "Chicken, cut your way.",
+      subtitle: "Curry cuts, boneless and more—ready for the meals you love.",
+      category: "chicken",
+    },
+    {
+      image: "/product-images/hero-mutton.jpg",
+      alt: "Fresh mutton cuts arranged in a bowl",
+      eyebrow: "A LITTLE EXTRA CARE",
+      title: "Make room for mutton.",
+      subtitle: "Carefully trimmed cuts for slow-cooked favourites and weekend feasts.",
+      category: "mutton",
+    },
+    {
+      image: "/product-images/hero-seafood.jpg",
+      alt: "Fresh seafood laid out for preparation",
+      eyebrow: "FRESH FROM THE COAST",
+      title: "Bring home the catch.",
+      subtitle: "Fresh seafood, prepared with care for easy, delicious cooking.",
+      category: "seafood",
+    },
   ];
 
   useEffect(() => {
@@ -229,11 +347,12 @@ function App() {
   }, []);
 
   useEffect(() => {
+    if (heroPaused || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
     const timer = window.setInterval(() => {
       setHeroSlide((current) => (current + 1) % heroSlides.length);
     }, 5500);
     return () => window.clearInterval(timer);
-  }, [heroSlides.length]);
+  }, [heroPaused, heroSlides.length]);
 
   const categoriesQuery = useQuery({ queryKey: ["categories"], queryFn: fetchCategories });
   const subcategoriesQuery = useQuery({
@@ -262,13 +381,24 @@ function App() {
         ? pages.reduce((count, page) => count + page.items.length, 0)
         : undefined,
   });
+  const bestsellersQuery = useQuery({
+    queryKey: ["homepage-products", "bestselling"],
+    queryFn: () => fetchProducts({ sort: "bestselling", in_stock: true, limit: 8 }),
+    staleTime: 60_000,
+  });
+  const popularQuery = useQuery({
+    queryKey: ["homepage-products", "popular"],
+    queryFn: () => fetchProducts({ sort: "popular", in_stock: true, limit: 8 }),
+    staleTime: 60_000,
+  });
+  const offersQuery = useQuery({
+    queryKey: ["homepage-offers"],
+    queryFn: fetchActiveOffers,
+    staleTime: 60_000,
+  });
   const products = productsQuery.data?.pages.flatMap((page) => page.items) ?? [];
   const productTotal = productsQuery.data?.pages[0]?.total ?? 0;
-  const productGroups = Object.values(products.reduce<Record<string, Product[]>>((groups, product) => {
-    const key = product.variation_group || product.slug;
-    (groups[key] ??= []).push(product);
-    return groups;
-  }, {}));
+  const productGroups = groupProducts(products);
   const count = cartCount(cart);
   const subtotal = cartSubtotalPaise(cart);
   const areasQuery = useQuery({
@@ -441,17 +571,16 @@ function App() {
   return (
     <div className="min-h-screen bg-cream text-ink">
       <div className="announcement">
-        <a className="brand announcement-brand" href="#" aria-label="MEATIFY home">
-          <img className="brand-logo" src="/meatify-logo.svg" alt="" />
-          <span className="brand-word">MEATIFY<span className="brand-period">.</span><small>FRESHNESS, DELIVERED</small></span>
-        </a>
         <div className="announcement-center">
-          <span className="announcement-message">FRESH CUTS. THOUGHTFULLY SOURCED.</span>
+          <span className="announcement-message">FRESH CUTS · THOUGHTFULLY SOURCED · DELIVERED ACROSS BENGALURU</span>
         </div>
-        <span className="announcement-right"><Truck size={14} /> Delivery across Bangalore</span>
       </div>
       <header className="site-header">
         <div className="header-inner">
+          <a className="brand header-brand" href="/" aria-label="MEATIFY home">
+            <img className="brand-logo" src="/meatify-logo.svg" alt="" />
+            <span className="brand-word">MEATIFY<span className="brand-period">.</span><small>FRESHNESS, DELIVERED</small></span>
+          </a>
           <button
             className="header-location"
             onClick={() => { setPinInput(pincode); setLocationOpen(true); setLocationMessage(""); }}
@@ -495,29 +624,61 @@ function App() {
             <a className="primary-button" href="#shop">Shop fresh cuts <ArrowRight size={17} /></a>
             <div className="hero-note"><Check size={14} /><span>100% chemical-free, net-weight cuts — never frozen.</span></div>
           </div>
-          <div className="hero-art hero-slideshow" aria-live="polite">
+          <div
+            className="hero-art hero-slideshow"
+            role="region"
+            aria-roledescription="carousel"
+            aria-label="Featured fresh cuts"
+          >
             {heroSlides.map((slide, index) => (
               <article
                 key={slide.category}
                 className={`hero-slide ${index === heroSlide ? "active" : ""}`}
-                style={{ backgroundImage: `linear-gradient(90deg,#20251f55,#20251f05),url("${slide.image}")` }}
                 aria-hidden={index !== heroSlide}
+                aria-roledescription="slide"
+                aria-label={`${index + 1} of ${heroSlides.length}: ${slide.title}`}
               >
+                <img
+                  className="hero-slide-image"
+                  src={slide.image}
+                  alt={slide.alt}
+                  loading={index === 0 ? "eager" : "lazy"}
+                  decoding="async"
+                />
                 <div className="hero-slide-copy">
-                  <span>MEATIFY FRESH PICKS</span>
-                  <strong>{slide.title}</strong>
+                  <span>{slide.eyebrow}</span>
+                  <h2>{slide.title}</h2>
                   <p>{slide.subtitle}</p>
-                  <button type="button" onClick={() => selectCategoryAndScroll(slide.category)}>
+                  <button
+                    type="button"
+                    tabIndex={index === heroSlide ? 0 : -1}
+                    onClick={() => selectCategoryAndScroll(slide.category)}
+                  >
                     Shop now <ArrowRight size={15} />
                   </button>
                 </div>
               </article>
             ))}
-            <button className="hero-arrow hero-arrow-left" type="button" aria-label="Previous promotional slide" onClick={() => setHeroSlide((heroSlide - 1 + heroSlides.length) % heroSlides.length)}><ChevronLeft size={20} /></button>
-            <button className="hero-arrow hero-arrow-right" type="button" aria-label="Next promotional slide" onClick={() => setHeroSlide((heroSlide + 1) % heroSlides.length)}><ChevronRight size={20} /></button>
-            <div className="hero-dots" aria-label="Choose promotional slide">
+            <button className="hero-arrow hero-arrow-left" type="button" aria-label="Previous featured cut" onClick={() => setHeroSlide((heroSlide - 1 + heroSlides.length) % heroSlides.length)}><ChevronLeft size={20} /></button>
+            <button className="hero-arrow hero-arrow-right" type="button" aria-label="Next featured cut" onClick={() => setHeroSlide((heroSlide + 1) % heroSlides.length)}><ChevronRight size={20} /></button>
+            <button
+              type="button"
+              className="hero-pause"
+              aria-label={heroPaused ? "Play featured slides" : "Pause featured slides"}
+              onClick={() => setHeroPaused((current) => !current)}
+            >
+              {heroPaused ? <Play size={15} /> : <Pause size={15} />}
+            </button>
+            <div className="hero-dots" role="group" aria-label="Choose featured cut">
               {heroSlides.map((slide, index) => (
-                <button key={slide.category} type="button" className={index === heroSlide ? "active" : ""} aria-label={`Show ${slide.title}`} onClick={() => setHeroSlide(index)} />
+                <button
+                  key={slide.category}
+                  type="button"
+                  className={index === heroSlide ? "active" : ""}
+                  aria-label={`Show ${slide.title}`}
+                  aria-current={index === heroSlide ? "true" : undefined}
+                  onClick={() => setHeroSlide(index)}
+                />
               ))}
             </div>
           </div>
@@ -531,7 +692,7 @@ function App() {
           <div><Clock /><span><strong>90-min Bangalore delivery</strong><small>Cut fresh after you place your order</small></span></div>
         </section>
 
-        <section className="category-spotlight" aria-label="Shop by specialty">
+        <section className="category-spotlight" id="categories" aria-label="Shop by category">
           <div className="spotlight-head">
             <div>
               <div className="eyebrow"><span className="eyebrow-line" /> OUR FOUR SPECIALTIES</div>
@@ -576,6 +737,52 @@ function App() {
             })}
           </div>
         </section>
+
+        {offersQuery.isError && (
+          <p className="offer-load-error" role="alert">Today's offers couldn't load. Please try again later.</p>
+        )}
+        {offersQuery.data && offersQuery.data.length > 0 && (
+          <section className="offer-section" aria-labelledby="offers-title">
+            <div className="offer-section-heading">
+              <div>
+                <div className="eyebrow"><span className="eyebrow-line" /> A LITTLE SOMETHING EXTRA</div>
+                <h2 id="offers-title">Today's special offers</h2>
+              </div>
+              <span>Use your code at checkout</span>
+            </div>
+            <div className="offer-grid">
+              {offersQuery.data.map((offer) => (
+                <article className="offer-card" key={offer.code}>
+                  <div className="offer-card-value">{offerHeadline(offer)}</div>
+                  <div className="offer-card-copy">
+                    <strong>{offer.description || "A little something extra on your next order."}</strong>
+                    <span>Code <b>{offer.code}</b></span>
+                    <small>
+                      {offer.minimum_order_paise > 0
+                        ? `On orders over ${money(offer.minimum_order_paise)}`
+                        : "No minimum order"}
+                      {offer.discount_type === "percentage" && offer.max_discount_paise !== null
+                        ? ` · Save up to ${money(offer.max_discount_paise)}`
+                        : ""}
+                    </small>
+                  </div>
+                  <a href="#shop" aria-label={`Shop and use offer code ${offer.code}`}>Shop now <ArrowRight size={15} /></a>
+                </article>
+              ))}
+            </div>
+          </section>
+        )}
+
+        <ProductShelf
+          id="bestsellers"
+          eyebrow="CUSTOMER FAVOURITES"
+          title="Bestselling products"
+          description="The cuts customers come back for, ranked by delivered orders."
+          products={bestsellersQuery.data?.items ?? []}
+          isError={bestsellersQuery.isError}
+          onSelect={showProductDetail}
+          onAdd={addToCart}
+        />
 
         <section className="shop-section" id="shop">
           <div className="section-heading">
@@ -714,6 +921,17 @@ function App() {
             </button>
           )}
         </section>
+
+        <ProductShelf
+          id="popular"
+          eyebrow="POPULAR THIS MONTH"
+          title="Popular products"
+          description="Customer favourites from the last 30 days of delivered orders."
+          products={popularQuery.data?.items ?? []}
+          isError={popularQuery.isError}
+          onSelect={showProductDetail}
+          onAdd={addToCart}
+        />
 
         <section className="why-meatify" aria-label="Why MEATIFY is different">
           <div className="spotlight-head">

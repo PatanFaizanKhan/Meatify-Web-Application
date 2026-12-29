@@ -14,6 +14,7 @@ import type {
   InventoryRecord,
   Order,
   OrderTimelineEntry,
+  Offer,
   ProductList,
   Product,
   ProductWrite,
@@ -46,6 +47,11 @@ api.interceptors.request.use((config) => {
 
 export async function fetchCategories(): Promise<Category[]> {
   const { data } = await api.get<Category[]>("/api/v1/categories");
+  return data;
+}
+
+export async function fetchActiveOffers(): Promise<Offer[]> {
+  const { data } = await api.get<Offer[]>("/api/v1/offers");
   return data;
 }
 
@@ -145,7 +151,7 @@ export async function fetchProducts(params: {
   min_price_paise?: number;
   max_price_paise?: number;
   in_stock?: boolean;
-  sort?: "featured" | "price-asc" | "price-desc" | "name";
+  sort?: "featured" | "price-asc" | "price-desc" | "name" | "bestselling" | "popular";
   limit?: number;
   offset?: number;
 }): Promise<ProductList> {

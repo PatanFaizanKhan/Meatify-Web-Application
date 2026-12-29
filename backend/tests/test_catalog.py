@@ -1,3 +1,6 @@
+from datetime import datetime, timedelta, timezone
+
+
 def test_categories_returns_seeded_categories(client, monkeypatch):
     import app.seed as seed_module
 
@@ -90,6 +93,120 @@ def test_catalog_sorts_by_price(client, db_session):
         item["price_paise"] for item in lowest_first.json()["items"]
     )
     assert highest_first.json()["items"][0]["price_paise"] >= lowest_first.json()["items"][0]["price_paise"]
+
+
+def test_catalog_ranks_bestsellers_and_recent_popular_products_from_delivered_orders(
+    client,
+    db_session,
+):
+    from app.models import Address, Order, OrderItem, Product, User
+
+    existing = db_session.get(Product, 1)
+    customer = User(
+        email="catalog-customer@example.com",
+        password_hash="unused-test-password-hash",
+        full_name="Catalog Customer",
+    )
+    db_session.add(customer)
+    db_session.flush()
+    address = Address(
+        user_id=customer.id,
+        recipient_name=customer.full_name,
+        phone="9876543210",
+        line1="12 Example Road",
+        pincode="560038",
+    )
+    extra_product = Product(
+        category_id=existing.category_id,
+        name="Second chicken cut",
+        slug="second-chicken-cut",
+        description="Catalog ranking test product",
+        price_paise=42000,
+        unit_label="500 g",
+        is_active=True,
+        sort_order=2,
+    )
+    db_session.add_all([address, extra_product])
+    db_session.flush()
+    now = datetime.now(timezone.utc)
+    historical_order = Order(
+        order_number="MF-TEST-OLD",
+        user_id=customer.id,
+        address_id=address.id,
+        pincode="560038",
+        payment_method="cod",
+        status="delivered",
+        subtotal_paise=252000,
+        delivery_fee_paise=0,
+        total_paise=252000,
+        created_at=now - timedelta(days=45),
+    )
+    recent_order = Order(
+        order_number="MF-TEST-RECENT",
+        user_id=customer.id,
+        address_id=address.id,
+        pincode="560038",
+        payment_method="cod",
+        status="delivered",
+        subtotal_paise=86700,
+        delivery_fee_paise=0,
+        total_paise=86700,
+        created_at=now - timedelta(days=2),
+    )
+    open_order = Order(
+        order_number="MF-TEST-OPEN",
+        user_id=customer.id,
+        address_id=address.id,
+        pincode="560038",
+        payment_method="cod",
+        status="confirmed",
+        subtotal_paise=378000,
+        delivery_fee_paise=0,
+        total_paise=378000,
+        created_at=now - timedelta(days=1),
+    )
+    db_session.add_all([historical_order, recent_order, open_order])
+    db_session.flush()
+    db_session.add_all([
+        OrderItem(
+            order_id=historical_order.id,
+            product_id=extra_product.id,
+            product_name=extra_product.name,
+            variant_label=extra_product.unit_label,
+            quantity=6,
+            unit_price_paise=extra_product.price_paise,
+            line_total_paise=252000,
+        ),
+        OrderItem(
+            order_id=recent_order.id,
+            product_id=existing.id,
+            product_name=existing.name,
+            variant_label=existing.unit_label,
+            quantity=3,
+            unit_price_paise=existing.price_paise,
+            line_total_paise=86700,
+        ),
+        OrderItem(
+            order_id=open_order.id,
+            product_id=extra_product.id,
+            product_name=extra_product.name,
+            variant_label=extra_product.unit_label,
+            quantity=9,
+            unit_price_paise=extra_product.price_paise,
+            line_total_paise=378000,
+        ),
+    ])
+    db_session.commit()
+
+    bestsellers = client.get("/api/v1/products", params={"sort": "bestselling"})
+    popular = client.get("/api/v1/products", params={"sort": "popular"})
+
+    assert bestsellers.status_code == popular.status_code == 200
+    assert [item["slug"] for item in bestsellers.json()["items"]] == [
+        "second-chicken-cut",
+        "chicken-curry-cut",
+    ]
+    assert [item["slug"] for item in popular.json()["items"]] == ["chicken-curry-cut"]
 
 
 def test_catalog_filters_by_search_and_category(client):

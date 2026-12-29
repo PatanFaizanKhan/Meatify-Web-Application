@@ -45,6 +45,16 @@ export interface ProductList {
   total: number;
 }
 
+export interface Offer {
+  code: string;
+  description: string;
+  discount_type: "percentage" | "fixed";
+  discount_value: number;
+  max_discount_paise: number | null;
+  minimum_order_paise: number;
+  expires_at: string | null;
+}
+
 export interface ProductImage {
   id: number;
   image_url: string;

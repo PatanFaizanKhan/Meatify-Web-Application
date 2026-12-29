@@ -1,10 +1,29 @@
+from datetime import datetime, timedelta, timezone
+
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, joinedload
 
 from app.database import get_db
-from app.models import Category, Inventory, Product, ServiceablePincode, Subcategory
-from app.schemas import CategoryRead, ProductDetailRead, ProductList, ProductRead, ServiceabilityRead, SubcategoryRead
+from app.models import (
+    Category,
+    Coupon,
+    Inventory,
+    Order,
+    OrderItem,
+    Product,
+    ServiceablePincode,
+    Subcategory,
+)
+from app.schemas import (
+    CategoryRead,
+    OfferRead,
+    ProductDetailRead,
+    ProductList,
+    ProductRead,
+    ServiceabilityRead,
+    SubcategoryRead,
+)
 from app.serviceability import delivery_fee_paise, resolve_service_area
 
 router = APIRouter()
@@ -18,6 +37,31 @@ def list_categories(db: Session = Depends(get_db)) -> list[Category]:
         .order_by(Category.sort_order, Category.name)
     )
     return list(db.scalars(statement).all())
+
+
+@router.get("/offers", response_model=list[OfferRead], tags=["catalog"])
+def list_active_offers(db: Session = Depends(get_db)) -> list[Coupon]:
+    now = datetime.now(timezone.utc)
+    offers = db.scalars(
+        select(Coupon)
+        .where(Coupon.is_active.is_(True))
+        .order_by(Coupon.code)
+    ).all()
+
+    def is_active(offer: Coupon) -> bool:
+        starts_at = _coupon_time(offer.starts_at) if offer.starts_at is not None else None
+        expires_at = _coupon_time(offer.expires_at) if offer.expires_at is not None else None
+        return (
+            (starts_at is None or starts_at <= now)
+            and (expires_at is None or expires_at > now)
+            and (offer.usage_limit is None or offer.usage_count < offer.usage_limit)
+        )
+
+    return [offer for offer in offers if is_active(offer)]
+
+
+def _coupon_time(value: datetime) -> datetime:
+    return value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value.astimezone(timezone.utc)
 
 
 @router.get("/subcategories", response_model=list[SubcategoryRead], tags=["catalog"])
@@ -49,7 +93,10 @@ def list_products(
     min_price_paise: int | None = Query(default=None, ge=0),
     max_price_paise: int | None = Query(default=None, ge=0),
     in_stock: bool = False,
-    sort: str = Query(default="featured", pattern=r"^(featured|price-asc|price-desc|name)$"),
+    sort: str = Query(
+        default="featured",
+        pattern=r"^(featured|price-asc|price-desc|name|bestselling|popular)$",
+    ),
     limit: int = Query(default=24, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
     db: Session = Depends(get_db),
@@ -70,6 +117,25 @@ def list_products(
         conditions.append(or_(Product.name.ilike(term), Product.description.ilike(term)))
 
     base = select(Product).join(Product.category).outerjoin(Inventory).where(*conditions)
+    sales = None
+    if sort in {"bestselling", "popular"}:
+        sales_statement = (
+            select(
+                OrderItem.product_id,
+                func.sum(OrderItem.quantity).label("units_sold"),
+            )
+            .join(Order, Order.id == OrderItem.order_id)
+            .where(Order.status == "delivered")
+            .group_by(OrderItem.product_id)
+        )
+        if sort == "popular":
+            sales_statement = sales_statement.where(
+                Order.created_at >= datetime.now(timezone.utc) - timedelta(days=30)
+            )
+        sales = sales_statement.subquery()
+        base = base.join(sales, sales.c.product_id == Product.id).where(
+            sales.c.units_sold > 0
+        )
     total = db.scalar(select(func.count()).select_from(base.subquery())) or 0
     statement = base.options(
         joinedload(Product.category),
@@ -82,6 +148,12 @@ def list_products(
         statement = statement.order_by(Product.price_paise.desc(), Product.name)
     elif sort == "name":
         statement = statement.order_by(Product.name, Product.sort_order)
+    elif sales is not None:
+        statement = statement.order_by(
+            sales.c.units_sold.desc(),
+            Product.sort_order,
+            Product.name,
+        )
     else:
         statement = statement.order_by(Product.sort_order, Product.name)
     statement = statement.offset(offset).limit(limit)

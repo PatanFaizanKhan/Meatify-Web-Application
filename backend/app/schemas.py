@@ -1,3 +1,5 @@
+from datetime import datetime
+
 from pydantic import BaseModel, ConfigDict, Field
 
 
@@ -77,3 +79,15 @@ class ServiceabilityRead(BaseModel):
     minimum_order_paise: int | None = None
     free_delivery_threshold_paise: int | None = None
     estimated_delivery_minutes: int | None = None
+
+
+class OfferRead(BaseModel):
+    code: str
+    description: str
+    discount_type: str
+    discount_value: int
+    max_discount_paise: int | None
+    minimum_order_paise: int
+    expires_at: datetime | None
+
+    model_config = ConfigDict(from_attributes=True)

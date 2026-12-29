@@ -6,6 +6,7 @@ import App from "./App";
 import {
   checkServiceability,
   fetchAddresses,
+  fetchActiveOffers,
   fetchCategories,
   fetchCart,
   fetchProducts,
@@ -14,7 +15,7 @@ import {
   searchServiceAreas,
 } from "./api";
 import { clearSession, saveSession } from "./session";
-import type { Category, Product, Serviceability } from "./types";
+import type { Category, Offer, Product, Serviceability } from "./types";
 
 const chicken: Category = {
   id: 1,
@@ -48,6 +49,7 @@ const product: Product = {
 
 vi.mock("./api", () => ({
   fetchAddresses: vi.fn(async () => []),
+  fetchActiveOffers: vi.fn(async () => []),
   fetchCart: vi.fn(async () => []),
   fetchCategories: vi.fn(async () => [chicken]),
   fetchProductDetail: vi.fn(async () => ({ ...product, variations: [product] })),
@@ -63,9 +65,9 @@ vi.mock("./api", () => ({
     sort_order: 1,
     is_active: true,
   }]),
-  fetchProducts: vi.fn(async ({ q = "" }: { q?: string }) => ({
-    items: product.name.toLowerCase().includes(q.toLowerCase()) ? [product] : [],
-    total: product.name.toLowerCase().includes(q.toLowerCase()) ? 1 : 0,
+  fetchProducts: vi.fn(async ({ q = "", sort = "featured" }: { q?: string; sort?: string }) => ({
+    items: sort === "featured" && product.name.toLowerCase().includes(q.toLowerCase()) ? [product] : [],
+    total: sort === "featured" && product.name.toLowerCase().includes(q.toLowerCase()) ? 1 : 0,
   })),
   loginCustomer: vi.fn(async () => ({
     access_token: "signed-in-token",
@@ -104,22 +106,78 @@ function renderApp() {
 }
 
 describe("customer storefront", () => {
-  it("shows the brand in the top bar and delivery before category navigation", async () => {
+  it("keeps the brand and shopping controls visible with intuitive navigation", async () => {
     renderApp();
 
     const brand = screen.getByRole("link", { name: "MEATIFY home" });
-    const announcement = brand.closest(".announcement");
     const headerInner = document.querySelector(".header-inner");
     const deliveryButton = screen.getByRole("button", { name: "Choose your area" });
 
-    expect(announcement).not.toBeNull();
-    expect(announcement).toContainElement(brand);
-    expect(announcement?.querySelector(".announcement-center")).toContainElement(
-      screen.getByText("FRESH CUTS. THOUGHTFULLY SOURCED."),
-    );
-    expect(headerInner?.firstElementChild).toBe(deliveryButton);
+    expect(headerInner).toContainElement(brand);
+    expect(headerInner).toContainElement(deliveryButton);
     expect(headerInner).toContainElement(screen.getByRole("navigation", { name: "Main navigation" }));
-    expect(document.querySelector(".site-header .brand-logo")).toBeNull();
+    expect(headerInner).toContainElement(screen.getByRole("button", { name: "Open cart, 0 items" }));
+    expect(screen.getByText(/FRESH CUTS · THOUGHTFULLY SOURCED/)).toBeInTheDocument();
+  });
+
+  it("shows three accessible hero banners and lets shoppers browse from a slide", async () => {
+    vi.mocked(fetchCategories).mockResolvedValueOnce([
+      chicken,
+      { ...chicken, id: 2, name: "Mutton", slug: "mutton" },
+      { ...chicken, id: 3, name: "Fish & Seafood", slug: "seafood" },
+      { ...chicken, id: 4, name: "Eggs", slug: "eggs" },
+    ]);
+    Object.defineProperty(Element.prototype, "scrollIntoView", {
+      configurable: true,
+      value: vi.fn(),
+    });
+    renderApp();
+
+    const slides = [...document.querySelectorAll(".hero-slide")];
+    expect(slides).toHaveLength(3);
+    expect(screen.getByRole("region", { name: "Featured fresh cuts" })).toHaveAttribute(
+      "aria-roledescription",
+      "carousel",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Next featured cut" }));
+    expect(slides[1]).toHaveClass("active");
+    fireEvent.click(screen.getByRole("button", { name: "Shop now" }));
+    expect(screen.getByRole("link", { name: "Mutton" })).toHaveClass("active");
+  });
+
+  it("renders current offers from the live offer API", async () => {
+    const offer: Offer = {
+      code: "FRESH10",
+      description: "Save on your next fresh order",
+      discount_type: "percentage",
+      discount_value: 10,
+      max_discount_paise: 5000,
+      minimum_order_paise: 49900,
+      expires_at: "2027-01-31T00:00:00Z",
+    };
+    vi.mocked(fetchActiveOffers).mockResolvedValueOnce([offer]);
+
+    renderApp();
+
+    expect(await screen.findByRole("heading", { name: "Today's special offers" })).toBeInTheDocument();
+    expect(screen.getByText("FRESH10")).toBeInTheDocument();
+    expect(screen.getByText("10% off")).toBeInTheDocument();
+    expect(screen.getByText(/Save up to ₹50/)).toBeInTheDocument();
+  });
+
+  it("renders bestseller products only from the sales-ranked catalog", async () => {
+    vi.mocked(fetchProducts).mockImplementation(async ({ sort = "featured", q = "" }) => {
+      if (sort === "bestselling") return { items: [product], total: 1 };
+      if (sort === "popular") return { items: [], total: 0 };
+      const matches = product.name.toLowerCase().includes(q.toLowerCase());
+      return { items: matches ? [product] : [], total: matches ? 1 : 0 };
+    });
+
+    renderApp();
+
+    expect(await screen.findByRole("heading", { name: "Bestselling products" })).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "View details for Chicken Curry Cut" }).length).toBeGreaterThan(0);
+    expect(vi.mocked(fetchProducts).mock.calls.some(([params]) => params.sort === "bestselling")).toBe(true);
   });
 
   it("asks the customer to check the delivery area again after a page reload", async () => {
@@ -161,8 +219,8 @@ describe("customer storefront", () => {
       sort_order: 1,
       is_active: true,
     }]);
-    vi.mocked(fetchProducts).mockImplementation(async ({ q = "" }) => {
-      const matches = product.name.toLowerCase().includes(q.toLowerCase());
+    vi.mocked(fetchProducts).mockImplementation(async ({ q = "", sort = "featured" }) => {
+      const matches = sort === "featured" && product.name.toLowerCase().includes(q.toLowerCase());
       return {
         items: matches ? [product] : [],
         total: matches ? 1 : 0,

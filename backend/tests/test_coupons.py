@@ -59,6 +59,55 @@ def create_coupon(client, admin_headers, **overrides):
     return response.json()
 
 
+def test_public_offers_contains_only_active_unexpired_unused_coupons(client, db_session):
+    now = datetime.now(timezone.utc)
+    db_session.add_all([
+        Coupon(
+            code="LIVE10",
+            description="Ten percent off",
+            discount_type="percentage",
+            discount_value=10,
+            starts_at=now - timedelta(hours=1),
+            expires_at=now + timedelta(days=1),
+            usage_limit=5,
+            usage_count=1,
+        ),
+        Coupon(
+            code="FUTURE10",
+            discount_type="percentage",
+            discount_value=10,
+            starts_at=now + timedelta(days=1),
+        ),
+        Coupon(
+            code="EXPIRED10",
+            discount_type="percentage",
+            discount_value=10,
+            expires_at=now - timedelta(minutes=1),
+        ),
+        Coupon(
+            code="USED10",
+            discount_type="percentage",
+            discount_value=10,
+            usage_limit=1,
+            usage_count=1,
+        ),
+        Coupon(
+            code="DISABLED10",
+            discount_type="percentage",
+            discount_value=10,
+            is_active=False,
+        ),
+    ])
+    db_session.commit()
+
+    response = client.get("/api/v1/offers")
+
+    assert response.status_code == 200
+    assert [offer["code"] for offer in response.json()] == ["LIVE10"]
+    assert response.json()[0]["description"] == "Ten percent off"
+    assert "usage_count" not in response.json()[0]
+
+
 def test_admin_coupon_crud_normalizes_and_validates_codes(client, admin_headers):
     assert client.get("/api/v1/admin/coupons").status_code == 401
     assert client.get("/api/v1/admin/coupons", headers=admin_headers).status_code == 200

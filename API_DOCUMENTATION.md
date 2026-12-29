@@ -16,7 +16,11 @@ Returns active subcategories which have active products. Optional `category` fil
 
 ## `GET /api/v1/products`
 
-Query parameters: `q` (optional search), `category` (category slug), `subcategory`, `min_price_paise`, `max_price_paise`, `in_stock`, `limit` (1–100, default 24), and `offset` (default 0). Returns `items` and `total`; only active products in active categories are included. Each item includes its `subcategory`, `variation_group`, active SKU `unit_label`, configured price, and available inventory. Active SKUs sharing a `variation_group` are selectable product/package options; the cart continues to reference the selected SKU's product ID.
+Query parameters: `q` (optional search), `category` (category slug), `subcategory`, `min_price_paise`, `max_price_paise`, `in_stock`, `sort` (`featured`, `price-asc`, `price-desc`, `name`, `bestselling`, or `popular`), `limit` (1–100, default 24), and `offset` (default 0). Bestseller ranking uses units in delivered orders; popular ranking uses units in delivered orders from the last 30 days. Products without qualifying deliveries are excluded from those rankings. Returns `items` and `total`; only active products in active categories are included. Each item includes its `subcategory`, `variation_group`, active SKU `unit_label`, configured price, and available inventory. Active SKUs sharing a `variation_group` are selectable product/package options; the cart continues to reference the selected SKU's product ID.
+
+## `GET /api/v1/offers`
+
+Returns active coupons that have started, have not expired, and have remaining uses. Only customer-display fields are exposed; unavailable offers are omitted.
 
 ## `GET /api/v1/products/{slug}`
 
