@@ -30,6 +30,9 @@ Accepts a six-digit PIN code. Optional `subtotal_paise` (non-negative, default `
 
 - `POST /api/v1/auth/register` creates a customer account from a name, email and password, and returns a bearer token.
 - `POST /api/v1/auth/login` authenticates with email and password and returns a bearer token.
+- `POST /api/v1/auth/password/reset/request` accepts an email and returns a generic `202` response. For an active customer, the backend sends a single-use reset link that expires after 30 minutes. SMTP must be configured; delivery failures are logged without disclosing whether the email belongs to an account.
+- `POST /api/v1/auth/password/reset/confirm` accepts `token` and `new_password`, updates the customer's password, consumes the token, revokes prior access tokens, and returns a new bearer token.
+- `POST /api/v1/auth/password/change` changes the authenticated account password and revokes existing access tokens.
 - `GET /api/v1/auth/me` returns the authenticated profile.
 - `GET` and `POST /api/v1/auth/addresses` list and create the current customer's addresses; `DELETE /api/v1/auth/addresses/{address_id}` removes an owned address.
 
@@ -41,7 +44,7 @@ Send authenticated requests with `Authorization: Bearer <access_token>`.
 
 - `GET /api/v1/cart` returns the authenticated customer's server-side cart.
 - `PUT /api/v1/cart/items/{product_id}` sets a cart-line quantity; `DELETE` on the same path removes it.
-- `POST /api/v1/checkout` validates the customer-owned delivery address, active service area, minimum order, product availability and inventory. It calculates delivery charges and the final total from database values, snapshots delivery details on the order, then clears the cart. The storefront currently offers cash on delivery.
+- `POST /api/v1/checkout` validates the customer-owned delivery address, active service area, minimum order, product availability and inventory. It calculates delivery charges and the final total from database values, snapshots delivery details on the order, then clears the cart. An optional `idempotency_key` (16–64 URL-safe characters) makes same-key retries for one customer return the existing order. The storefront currently offers cash on delivery.
 - `GET /api/v1/orders` and `GET /api/v1/orders/{order_id}` return the current customer's orders. `POST /api/v1/orders/{order_id}/cancel` cancels eligible unpaid orders.
 - `GET /api/v1/orders/{order_id}/timeline` returns status history for an order owned by the authenticated customer; other users receive 404.
 - Online-payment orders cannot be cancelled while the provider outcome is unresolved; refunds and reconciliation are not yet implemented.

@@ -9,7 +9,9 @@ MEATIFY is a single-brand meat ordering platform for configured Bangalore servic
 - Product catalog SKUs can be grouped by cut/variety, with independent package label, price, image URL, enabled state and inventory; the customer storefront supports size/package selection, subcategory, price and in-stock filters.
 - The Chicken catalog seed includes the Liver subcategory, four stocked Chicken Liver pack sizes, and the project-owner-supplied chicken cut photos used for curry cuts, liver, keema, and boneless cubes.
 - Customer accounts use name, email and password for registration, then email/password for sign-in. Phone numbers are collected for delivery addresses, not account login.
+- Customer password recovery is supported with single-use, expiring email links; SMTP must be configured on the backend. Password changes and staff password resets revoke existing access tokens.
 - Saved delivery addresses, authenticated server-side carts and cash-on-delivery checkout are connected to the storefront. Checkout previews delivery charges and minimum-order eligibility for the selected address.
+- Checkout accepts an idempotency key so retrying the same request returns the original order instead of creating a duplicate.
 - Customer order history includes current status, delivery estimate, item details, timeline and eligible COD cancellation.
 - Protected operations pages are available at `/admin` and `/delivery`; they provide dashboard/order/service-area/inventory/customer and assigned-delivery workflows.
 - The admin product catalog supports SKU creation and editing. Inventory remains independently managed through the inventory tab.

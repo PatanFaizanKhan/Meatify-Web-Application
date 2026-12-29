@@ -1,6 +1,14 @@
 # Project Status
 
-Last updated: 2026-12-23
+Last updated: 2026-12-29
+
+## Latest reliability update — implemented and locally verified
+
+- Added customer password recovery with hashed, single-use 30-minute tokens, generic account-enumeration-safe responses, SMTP delivery, and access-token revocation after password changes.
+- Added checkout idempotency so a retry using the same customer-scoped key returns the existing order. Added Alembic revision `0010_password_recovery`.
+- Documented backend recovery and initial staff provisioning environment variables in `DEPLOYMENT_GUIDE.md`.
+- Verification on 2026-12-29: backend suite **78 passed**, frontend suite **40 passed** (serial), and the production frontend build passed. The run emitted one existing Starlette/httpx deprecation warning.
+- SMTP delivery, PostgreSQL production migration, Render deployment, and successful live Admin/Delivery sign-ins are not verified by this local run.
 
 Status definitions follow the project brief. A module is only marked **COMPLETED** after implementation and verification.
 

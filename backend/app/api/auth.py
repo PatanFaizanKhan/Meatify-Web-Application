@@ -1,13 +1,21 @@
+import hashlib
+import logging
 import re
+import secrets
+import smtplib
+import ssl
+from datetime import datetime, timedelta, timezone
+from email.message import EmailMessage
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
+from app.config import get_settings
 from app.database import get_db
-from app.models import Address, User
+from app.models import Address, PasswordResetToken, User
 from app.security import (
     create_access_token,
     get_current_user,
@@ -17,6 +25,7 @@ from app.security import (
 )
 
 router = APIRouter(prefix="/auth", tags=["authentication"])
+logger = logging.getLogger(__name__)
 
 
 class RegisterRequest(BaseModel):
@@ -55,6 +64,33 @@ class LoginRequest(BaseModel):
 
 class PasswordChangeRequest(BaseModel):
     current_password: str = Field(min_length=1, max_length=128)
+    new_password: str = Field(min_length=8, max_length=128)
+
+    @field_validator("new_password")
+    @classmethod
+    def validate_password_complexity(cls, value: str) -> str:
+        if (
+            not re.search(r"[A-Z]", value)
+            or not re.search(r"[0-9]", value)
+            or not re.search(r"[^A-Za-z0-9]", value)
+        ):
+            raise ValueError(
+                "Password must contain at least one uppercase letter, one numeric character, and one special character"
+            )
+        return value
+
+
+class PasswordResetRequest(BaseModel):
+    email: EmailStr
+
+    @field_validator("email")
+    @classmethod
+    def normalize_email(cls, value: str) -> str:
+        return value.strip().lower()
+
+
+class PasswordResetConfirm(BaseModel):
+    token: str = Field(min_length=20, max_length=200)
     new_password: str = Field(min_length=8, max_length=128)
 
     @field_validator("new_password")
@@ -128,6 +164,136 @@ def login(payload: LoginRequest, db: Annotated[Session, Depends(get_db)]) -> Tok
     return TokenRead(access_token=create_access_token(user), user=user)
 
 
+def _send_password_reset_email(recipient: str, reset_url: str) -> None:
+    settings = get_settings()
+    if not settings.smtp_host or not settings.smtp_from_email:
+        raise HTTPException(
+            status_code=503,
+            detail="Password recovery email is not configured",
+        )
+    message = EmailMessage()
+    message["Subject"] = "Reset your MEATIFY password"
+    message["From"] = settings.smtp_from_email
+    message["To"] = recipient
+    message.set_content(
+        "A password reset was requested for your MEATIFY account.\n\n"
+        f"Use this link within 30 minutes to set a new password:\n{reset_url}\n\n"
+        "If you did not request this, you can ignore this email."
+    )
+    try:
+        with smtplib.SMTP(settings.smtp_host, settings.smtp_port, timeout=10) as smtp:
+            smtp.ehlo()
+            smtp.starttls(context=ssl.create_default_context())
+            smtp.ehlo()
+            if settings.smtp_username:
+                smtp.login(settings.smtp_username, settings.smtp_password)
+            smtp.send_message(message)
+    except (OSError, smtplib.SMTPException) as exc:
+        raise HTTPException(
+            status_code=502,
+            detail="Password recovery email could not be sent",
+        ) from exc
+
+
+@router.post("/password/reset/request", status_code=status.HTTP_202_ACCEPTED)
+def request_password_reset(
+    payload: PasswordResetRequest,
+    db: Annotated[Session, Depends(get_db)],
+) -> dict[str, str]:
+    settings = get_settings()
+    if not settings.smtp_host or not settings.smtp_from_email:
+        raise HTTPException(
+            status_code=503,
+            detail="Password recovery email is not configured",
+        )
+    user = db.scalar(
+        select(User).where(
+            User.email == payload.email,
+            User.role == "customer",
+            User.is_active.is_(True),
+        )
+    )
+    if user is not None:
+        now = datetime.now(timezone.utc)
+        token = secrets.token_urlsafe(32)
+        db.execute(
+            update(PasswordResetToken)
+            .where(
+                PasswordResetToken.user_id == user.id,
+                PasswordResetToken.used_at.is_(None),
+            )
+            .values(used_at=now)
+        )
+        db.add(
+            PasswordResetToken(
+                user_id=user.id,
+                token_hash=hashlib.sha256(token.encode()).hexdigest(),
+                expires_at=now + timedelta(minutes=30),
+            )
+        )
+        db.commit()
+        reset_url = (
+            f"{settings.public_storefront_url.rstrip('/')}/reset-password"
+            f"?token={token}"
+        )
+        try:
+            _send_password_reset_email(user.email, reset_url)
+        except HTTPException as error:
+            logger.error(
+                "Customer password recovery email delivery failed (%s)",
+                type(error).__name__,
+            )
+    return {
+        "message": "If an active customer account matches that email, password reset instructions will be sent."
+    }
+
+
+@router.post("/password/reset/confirm", response_model=TokenRead)
+def confirm_password_reset(
+    payload: PasswordResetConfirm,
+    db: Annotated[Session, Depends(get_db)],
+) -> TokenRead:
+    now = datetime.now(timezone.utc)
+    token_hash = hashlib.sha256(payload.token.encode()).hexdigest()
+    reset_token = db.scalar(
+        select(PasswordResetToken).where(
+            PasswordResetToken.token_hash == token_hash,
+            PasswordResetToken.used_at.is_(None),
+            PasswordResetToken.expires_at > now,
+        )
+    )
+    if reset_token is None:
+        raise HTTPException(status_code=400, detail="Password reset link is invalid or expired")
+    user = db.scalar(
+        select(User).where(
+            User.id == reset_token.user_id,
+            User.role == "customer",
+            User.is_active.is_(True),
+        )
+    )
+    if user is None:
+        raise HTTPException(status_code=400, detail="Password reset link is invalid or expired")
+    consumed = db.execute(
+        update(PasswordResetToken)
+        .where(
+            PasswordResetToken.id == reset_token.id,
+            PasswordResetToken.used_at.is_(None),
+            PasswordResetToken.expires_at > now,
+        )
+        .values(used_at=now)
+        .execution_options(synchronize_session=False)
+    )
+    if consumed.rowcount != 1:
+        db.rollback()
+        raise HTTPException(status_code=400, detail="Password reset link is invalid or expired")
+    user.password_hash = hash_password(payload.new_password)
+    user.must_change_password = False
+    user.token_version += 1
+    db.commit()
+    db.refresh(user)
+    return TokenRead(access_token=create_access_token(user), user=user)
+
+
 @router.post("/password/change", response_model=TokenRead)
 def change_password(
     payload: PasswordChangeRequest,
@@ -138,6 +304,7 @@ def change_password(
         raise HTTPException(status_code=401, detail="Current password is incorrect")
     user.password_hash = hash_password(payload.new_password)
     user.must_change_password = False
+    user.token_version += 1
     db.commit()
     db.refresh(user)
     return TokenRead(access_token=create_access_token(user), user=user)

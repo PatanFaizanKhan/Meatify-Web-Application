@@ -67,6 +67,7 @@ def test_fresh_migration_and_rollback(tmp_path):
         "product_images",
         "coupons",
         "coupon_redemptions",
+        "password_reset_tokens",
     }.issubset(tables)
     assert "otp_rate_limits" not in tables
     assert "phone_verified_at" not in {
@@ -79,6 +80,12 @@ def test_fresh_migration_and_rollback(tmp_path):
     assert "must_change_password" in {
         column["name"] for column in inspector.get_columns("users")
     }
+    assert "token_version" in {
+        column["name"] for column in inspector.get_columns("users")
+    }
+    assert {"idempotency_key"}.issubset({
+        column["name"] for column in inspector.get_columns("orders")
+    })
     with inspection_engine.connect() as connection:
         assert connection.scalar(text("SELECT product_id FROM inventory WHERE id = 1")) == 1
         assert connection.scalar(text("SELECT subcategory_id FROM products WHERE id = 1")) is not None

@@ -824,6 +824,8 @@ def update_customer(
     customer = db.get(User, customer_id)
     if customer is None or customer.role != "customer":
         raise HTTPException(status_code=404, detail="Customer account not found")
+    if customer.is_active and not payload.is_active:
+        customer.token_version += 1
     customer.is_active = payload.is_active
     db.commit()
     db.refresh(customer)
@@ -991,6 +993,8 @@ def update_staff(
     if payload.phone is not None:
         member.phone = payload.phone
     if payload.is_active is not None:
+        if member.is_active and not payload.is_active:
+            member.token_version += 1
         member.is_active = payload.is_active
     db.commit()
     db.refresh(member)
@@ -1009,6 +1013,7 @@ def reset_staff_password(
         raise HTTPException(status_code=404, detail="Staff account not found")
     member.password_hash = hash_password(payload.password)
     member.must_change_password = True
+    member.token_version += 1
     db.commit()
     db.refresh(member)
     return member

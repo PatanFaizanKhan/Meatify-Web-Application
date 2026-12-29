@@ -242,6 +242,19 @@ export async function changeCustomerPassword(payload: {
   return data;
 }
 
+export async function requestCustomerPasswordReset(email: string): Promise<{ message: string }> {
+  const { data } = await api.post<{ message: string }>("/api/v1/auth/password/reset/request", { email });
+  return data;
+}
+
+export async function confirmCustomerPasswordReset(payload: {
+  token: string;
+  new_password: string;
+}): Promise<AuthSession> {
+  const { data } = await api.post<AuthSession>("/api/v1/auth/password/reset/confirm", payload);
+  return data;
+}
+
 export async function fetchAddresses(): Promise<Address[]> {
   const { data } = await api.get<Address[]>("/api/v1/auth/addresses");
   return data;
@@ -270,10 +283,11 @@ export async function fetchCart(): Promise<Array<{ product_id: number; slug: str
 export async function placeCashOrder(payload: {
   address_id: number;
   pincode: string;
-}): Promise<Order> {
+}, idempotencyKey: string): Promise<Order> {
   const { data } = await api.post<{ order: Order }>("/api/v1/checkout", {
     ...payload,
     payment_method: "cod",
+    idempotency_key: idempotencyKey,
   });
   return data.order;
 }

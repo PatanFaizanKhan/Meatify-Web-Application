@@ -46,6 +46,7 @@ export default function CheckoutPanel({ cart, onBack, onOrdered }: Props) {
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const [orderNumber, setOrderNumber] = useState("");
+  const [checkoutIdempotencyKey, setCheckoutIdempotencyKey] = useState<string | null>(null);
   const subtotal = cartSubtotalPaise(cart);
   const selectedAddress = addresses.find((item) => item.id === Number(selectedAddressId));
   const deliveryPincode = addingAddress
@@ -109,8 +110,14 @@ export default function CheckoutPanel({ cart, onBack, onOrdered }: Props) {
         setSelectedAddressId(String(saved.id));
         setAddingAddress(false);
       }
-      const order = await placeCashOrder({ address_id: addressId, pincode });
+      const requestKey = checkoutIdempotencyKey || crypto.randomUUID();
+      if (!checkoutIdempotencyKey) setCheckoutIdempotencyKey(requestKey);
+      const order = await placeCashOrder(
+        { address_id: addressId, pincode },
+        requestKey,
+      );
       setOrderNumber(order.order_number);
+      setCheckoutIdempotencyKey(null);
       onOrdered();
     } catch (error) {
       setMessage(errorMessage(error));

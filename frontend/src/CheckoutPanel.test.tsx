@@ -143,7 +143,10 @@ describe("checkout panel", () => {
       line1: "12 Example Road",
       pincode: "560038",
     }));
-    expect(mocks.placeCashOrder).toHaveBeenCalledWith({ address_id: 17, pincode: "560038" });
+    expect(mocks.placeCashOrder).toHaveBeenCalledWith(
+      { address_id: 17, pincode: "560038" },
+      expect.any(String),
+    );
     await waitFor(() => expect(onOrdered).toHaveBeenCalledOnce());
     expect(sessionStorage.getItem("meatify-access-token")).toBe("test-token");
   });
@@ -192,7 +195,10 @@ describe("checkout panel", () => {
     fireEvent.click(screen.getByRole("button", { name: "Place cash-on-delivery order" }));
 
     expect(await screen.findByText(/MFABC123/)).toBeInTheDocument();
-    expect(mocks.placeCashOrder).toHaveBeenCalledWith({ address_id: 17, pincode: "560038" });
+    expect(mocks.placeCashOrder).toHaveBeenCalledWith(
+      { address_id: 17, pincode: "560038" },
+      expect.any(String),
+    );
   });
 
   it("syncs a persisted basket for an already-authenticated customer before checkout", async () => {

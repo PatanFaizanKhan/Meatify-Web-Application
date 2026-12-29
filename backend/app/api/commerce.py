@@ -66,6 +66,12 @@ class CheckoutRequest(BaseModel):
     payment_method: Literal["cod", "razorpay"]
     delivery_slot: str = Field(default="Next available", min_length=1, max_length=80)
     notes: str = Field(default="", max_length=500)
+    idempotency_key: str | None = Field(
+        default=None,
+        min_length=16,
+        max_length=64,
+        pattern=r"^[A-Za-z0-9._:-]+$",
+    )
 
 
 class OrderItemRead(BaseModel):
@@ -260,6 +266,30 @@ def checkout(
 ) -> CheckoutRead:
     if user.role != "customer":
         raise HTTPException(status_code=403, detail="Only customer accounts can place orders")
+    if payload.idempotency_key:
+        db.scalar(select(User.id).where(User.id == user.id).with_for_update())
+        existing_order = db.scalar(
+            select(Order)
+            .options(joinedload(Order.items))
+            .where(
+                Order.user_id == user.id,
+                Order.idempotency_key == payload.idempotency_key,
+            )
+        )
+        if existing_order is not None:
+            payment = db.scalar(
+                select(Payment).where(Payment.order_id == existing_order.id)
+            )
+            settings = get_settings()
+            return CheckoutRead(
+                order=existing_order,
+                razorpay_order_id=payment.provider_order_id if payment else None,
+                razorpay_key_id=(
+                    settings.razorpay_key_id
+                    if payment and payment.provider == "razorpay"
+                    else None
+                ),
+            )
     settings = get_settings()
     razorpay_credentials = _razorpay_credentials() if payload.payment_method == "razorpay" else None
     address = db.scalar(
@@ -290,6 +320,7 @@ def checkout(
     order = Order(
         order_number=order_number,
         user_id=user.id,
+        idempotency_key=payload.idempotency_key,
         address_id=address.id,
         pincode=payload.pincode,
         delivery_recipient_name=address.recipient_name,
@@ -360,7 +391,33 @@ def checkout(
             status="created",
         ))
 
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        if payload.idempotency_key:
+            existing_order = db.scalar(
+                select(Order)
+                .options(joinedload(Order.items))
+                .where(
+                    Order.user_id == user.id,
+                    Order.idempotency_key == payload.idempotency_key,
+                )
+            )
+            if existing_order is not None:
+                payment = db.scalar(
+                    select(Payment).where(Payment.order_id == existing_order.id)
+                )
+                return CheckoutRead(
+                    order=existing_order,
+                    razorpay_order_id=payment.provider_order_id if payment else None,
+                    razorpay_key_id=(
+                        get_settings().razorpay_key_id
+                        if payment and payment.provider == "razorpay"
+                        else None
+                    ),
+                )
+        raise HTTPException(status_code=409, detail="Checkout request conflicts with an existing order") from exc
     db.refresh(order)
     return CheckoutRead(
         order=order,

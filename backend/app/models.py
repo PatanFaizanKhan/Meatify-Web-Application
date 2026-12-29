@@ -156,6 +156,7 @@ class User(Base):
     role: Mapped[str] = mapped_column(String(20), default="customer", index=True)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     must_change_password: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    token_version: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
 
     addresses: Mapped[list["Address"]] = relationship(back_populates="user")
@@ -210,6 +211,7 @@ class CartItem(Base):
 class Order(Base):
     __tablename__ = "orders"
     __table_args__ = (
+        UniqueConstraint("user_id", "idempotency_key", name="uq_orders_user_idempotency_key"),
         CheckConstraint(
             "subtotal_paise >= 0 AND delivery_fee_paise >= 0 AND total_paise >= 0",
             name="ck_order_amounts_nonnegative",
@@ -223,6 +225,7 @@ class Order(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     order_number: Mapped[str] = mapped_column(String(32), unique=True, index=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    idempotency_key: Mapped[str | None] = mapped_column(String(64), nullable=True)
     address_id: Mapped[int] = mapped_column(ForeignKey("addresses.id"))
     coupon_id: Mapped[int | None] = mapped_column(
         ForeignKey("coupons.id", name="fk_orders_coupon_id_coupons"),
@@ -373,6 +376,21 @@ class CouponRedemption(Base):
     redeemed_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         default=lambda: datetime.now(timezone.utc),
+    )
+
+
+class PasswordResetToken(Base):
+    __tablename__ = "password_reset_tokens"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        server_default=func.now(),
     )
 
 

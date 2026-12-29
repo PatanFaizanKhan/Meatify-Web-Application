@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import CustomerLoginPage from "./CustomerLoginPage";
+import CustomerPasswordResetPage from "./CustomerPasswordResetPage";
 import AccountPage from "./OrdersPage";
 import AdminDashboard from "./AdminDashboard";
 import DeliveryPortal from "./DeliveryPortal";
@@ -13,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   assignDelivery: vi.fn(),
   cancelOrder: vi.fn(),
   changeCustomerPassword: vi.fn(),
+  confirmCustomerPasswordReset: vi.fn(),
   createAdminStaff: vi.fn(),
   deleteAdminPincode: vi.fn(),
   deleteAdminProductImage: vi.fn(),
@@ -32,6 +34,7 @@ const mocks = vi.hoisted(() => ({
   fetchOrders: vi.fn(),
   loginCustomer: vi.fn(),
   registerCustomer: vi.fn(),
+  requestCustomerPasswordReset: vi.fn(),
   saveAdminPincode: vi.fn(),
   saveAdminProductImage: vi.fn(),
   saveAdminProduct: vi.fn(),
@@ -156,7 +159,48 @@ describe("customer and staff portals", () => {
       email: customerSession.user.email,
       password: "old",
     });
+  });
 
+  it("requests customer password recovery without exposing account existence", async () => {
+    mocks.requestCustomerPasswordReset.mockResolvedValue({
+      message: "If an active customer account matches that email, password reset instructions will be sent.",
+    });
+    renderPortal(
+      <MemoryRouter initialEntries={["/login"]}>
+        <Routes>
+          <Route path="/login" element={<CustomerLoginPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Forgot password?" }));
+    fireEvent.change(screen.getByLabelText("Email"), { target: { value: customerSession.user.email } });
+    fireEvent.click(screen.getByRole("button", { name: "Send reset link" }));
+
+    expect(await screen.findByRole("status")).toHaveTextContent("If an active customer account");
+    expect(mocks.requestCustomerPasswordReset).toHaveBeenCalledWith(customerSession.user.email);
+  });
+
+  it("completes customer password reset from the emailed token", async () => {
+    mocks.confirmCustomerPasswordReset.mockResolvedValue(customerSession);
+    renderPortal(
+      <MemoryRouter initialEntries={["/reset-password?token=one-time-reset-token-123456"]}>
+        <Routes>
+          <Route path="/reset-password" element={<CustomerPasswordResetPage />} />
+          <Route path="/account" element={<p>Order history destination</p>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    fireEvent.change(screen.getByLabelText("New password"), { target: { value: "NewCorrectHorse10!" } });
+    fireEvent.change(screen.getByLabelText("Confirm new password"), { target: { value: "NewCorrectHorse10!" } });
+    fireEvent.click(screen.getByRole("button", { name: "Reset password" }));
+
+    expect(await screen.findByText("Order history destination")).toBeInTheDocument();
+    expect(mocks.confirmCustomerPasswordReset).toHaveBeenCalledWith({
+      token: "one-time-reset-token-123456",
+      new_password: "NewCorrectHorse10!",
+    });
   });
 
   it("requires a temporary delivery password to be changed before portal access", async () => {

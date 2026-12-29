@@ -93,6 +93,36 @@ def test_checkout_uses_server_prices_and_updates_inventory(client):
     assert inventory.status_code == 403
 
 
+def test_checkout_replays_same_order_for_same_idempotency_key(client):
+    token = register_customer(client)
+    headers = {"Authorization": f"Bearer {token}"}
+    address = client.post(
+        "/api/v1/auth/addresses",
+        headers=headers,
+        json={
+            "recipient_name": "A Home Cook",
+            "phone": "+919876543210",
+            "line1": "12 Example Road",
+            "pincode": "560038",
+        },
+    ).json()
+    client.put("/api/v1/cart/items/1", headers=headers, json={"quantity": 2})
+    payload = {
+        "address_id": address["id"],
+        "pincode": "560038",
+        "payment_method": "cod",
+        "idempotency_key": "checkout-attempt-20261229-001",
+    }
+
+    first = client.post("/api/v1/checkout", headers=headers, json=payload)
+    retry = client.post("/api/v1/checkout", headers=headers, json=payload)
+
+    assert first.status_code == 201
+    assert retry.status_code == 201
+    assert retry.json()["order"]["id"] == first.json()["order"]["id"]
+    assert len(client.get("/api/v1/orders", headers=headers).json()) == 1
+
+
 def test_checkout_rejects_non_serviceable_location(client):
     token = register_customer(client)
     headers = {"Authorization": f"Bearer {token}"}

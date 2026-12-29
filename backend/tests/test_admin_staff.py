@@ -99,7 +99,7 @@ def test_temporary_staff_password_requires_change_before_portal_access(client, a
     assert changed.json()["user"]["must_change_password"] is False
     new_headers = {"Authorization": f"Bearer {changed.json()['access_token']}"}
     assert client.get("/api/v1/admin/dashboard", headers=new_headers).status_code == 200
-    assert client.get("/api/v1/admin/dashboard", headers=temporary_headers).status_code == 403
+    assert client.get("/api/v1/admin/dashboard", headers=temporary_headers).status_code == 401
 
     assert client.post(
         "/api/v1/auth/login",

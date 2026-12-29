@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { isAxiosError } from "axios";
 import { Eye, EyeOff } from "lucide-react";
-import { loginCustomer, registerCustomer } from "./api";
+import { loginCustomer, registerCustomer, requestCustomerPasswordReset } from "./api";
 import type { AuthSession } from "./types";
 
 interface Props {
@@ -32,6 +32,7 @@ function messageFromError(error: unknown): string {
 
 export default function CustomerSignIn({ onAuthenticated }: Props) {
   const [creatingAccount, setCreatingAccount] = useState(false);
+  const [requestingReset, setRequestingReset] = useState(false);
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -72,12 +73,33 @@ export default function CustomerSignIn({ onAuthenticated }: Props) {
     }
   }
 
+  async function submitPasswordResetRequest(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setBusy(true);
+    setMessage("");
+    try {
+      const result = await requestCustomerPasswordReset(email);
+      setMessage(result.message);
+    } catch (error) {
+      setMessage(messageFromError(error));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <section className="customer-sign-in">
       <div className="checkout-intro">
-        <h3>{creatingAccount ? "Create your account" : "Sign in to MEATIFY"}</h3>
-        <p>{creatingAccount ? "Create an account with your name and email address." : "Use your email and password to continue."}</p>
+        <h3>{requestingReset ? "Reset your password" : creatingAccount ? "Create your account" : "Sign in to MEATIFY"}</h3>
+        <p>{requestingReset ? "Enter your account email and we’ll send a one-time reset link." : creatingAccount ? "Create an account with your name and email address." : "Use your email and password to continue."}</p>
       </div>
+      {requestingReset ? (
+        <form onSubmit={submitPasswordResetRequest} autoComplete="off">
+          <label>Email<input type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} required /></label>
+          {message && <p className={message.startsWith("If an active") ? "portal-success" : "checkout-error"} role={message.startsWith("If an active") ? "status" : "alert"}>{message}</p>}
+          <button className="primary-button checkout-button" disabled={busy}>{busy ? "Sending..." : "Send reset link"}</button>
+        </form>
+      ) : (
       <form onSubmit={submitCredentials} autoComplete="off">
         {creatingAccount && (
           <label>Full name<input autoComplete="name" value={fullName} onChange={(event) => setFullName(event.target.value)} minLength={2} maxLength={120} required /></label>
@@ -111,11 +133,18 @@ export default function CustomerSignIn({ onAuthenticated }: Props) {
         <button className="primary-button checkout-button" disabled={busy}>
           {busy ? "Please wait..." : creatingAccount ? "Create account" : "Sign in"}
         </button>
+        {!creatingAccount && <button type="button" className="checkout-text-button" onClick={() => { setRequestingReset(true); setMessage(""); }}>Forgot password?</button>}
       </form>
+      )}
       <button
         type="button"
         className="checkout-text-button"
         onClick={() => {
+          if (requestingReset) {
+            setRequestingReset(false);
+            setMessage("");
+            return;
+          }
           setCreatingAccount((current) => !current);
           setFullName("");
           setEmail("");
@@ -124,7 +153,7 @@ export default function CustomerSignIn({ onAuthenticated }: Props) {
           setMessage("");
         }}
       >
-        {creatingAccount ? "Already have an account? Sign in" : "New to MEATIFY? Create an account"}
+        {requestingReset ? "Back to sign in" : creatingAccount ? "Already have an account? Sign in" : "New to MEATIFY? Create an account"}
       </button>
     </section>
   );

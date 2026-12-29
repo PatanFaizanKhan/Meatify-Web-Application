@@ -42,6 +42,7 @@ def create_access_token(user: User) -> str:
             "sub": str(user.id),
             "role": user.role,
             "password_change_only": user.must_change_password,
+            "ver": user.token_version,
             "iat": now,
             "exp": now + timedelta(minutes=get_settings().jwt_expiry_minutes),
         },
@@ -78,6 +79,8 @@ def _get_authenticated_user(token: str, db: Session, *, allow_password_change: b
         raise unauthorized from None
     user = db.scalar(select(User).where(User.id == user_id, User.is_active.is_(True)))
     if user is None:
+        raise unauthorized
+    if payload.get("ver", 0) != user.token_version:
         raise unauthorized
     if (
         (user.must_change_password or payload.get("password_change_only") is True)

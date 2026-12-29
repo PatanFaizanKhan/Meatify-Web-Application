@@ -30,6 +30,18 @@ services:
         sync: false
       - key: MEATIFY_INITIAL_DELIVERY_NAME
         value: MEATIFY Initial Delivery Partner
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_PORT
+        value: "587"
+      - key: SMTP_USERNAME
+        sync: false
+      - key: SMTP_PASSWORD
+        sync: false
+      - key: SMTP_FROM_EMAIL
+        sync: false
+      - key: PUBLIC_STOREFRONT_URL
+        value: https://meatify-web-application-1.onrender.com
       - key: MEDIA_DIR
         value: /tmp/meatify-media
       - key: PUBLIC_MEDIA_URL
