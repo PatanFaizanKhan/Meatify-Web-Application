@@ -67,9 +67,8 @@ chicken-drumsticks.jpg
   Shown for special chicken cuts.
 
 chicken-lollipop.jpg
-  https://www.pexels.com/photo/raw-chicken-on-a-tray-6281484/
-  Raw chicken pieces on skewers; used as an uncooked lollipop-cut illustration.
-  The source does not confirm that the cuts are Frenched lollipops.
+  User-provided image supplied for the Meatify Chicken Lollipop product listing.
+  Depicts raw chicken lollipop cuts arranged on a plate.
 
 pomfret.png
   https://www.pexels.com/photo/a-fish-on-a-cutting-board-with-vegetables-lying-around-18907099/

@@ -53,7 +53,7 @@ SUBCATEGORY_IMAGE_DEFAULTS = {
     ),
     ("chicken", "Chicken Lollipop"): (
         "/product-images/chicken-lollipop.jpg",
-        "Raw chicken pieces on skewers; illustrative lollipop-cut photo",
+        "Fresh raw chicken lollipop cuts arranged on a plate",
     ),
     ("chicken", "Liver"): (
         "/product-images/chicken-livers.jpg",

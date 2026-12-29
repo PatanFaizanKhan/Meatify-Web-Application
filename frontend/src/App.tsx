@@ -65,7 +65,7 @@ const PRODUCT_IMAGE_ALT_TEXTS: Record<string, string> = {
   "/product-images/chicken-livers.jpg": "Fresh raw chicken livers in a bowl with garnish",
   "/product-images/chicken-keema.jpg": "Fresh ground chicken in a bowl",
   "/product-images/chicken-boneless-cubes.jpg": "Fresh boneless chicken cubes with parsley garnish",
-  "/product-images/chicken-lollipop.jpg": "Raw chicken pieces on skewers; illustrative lollipop-cut photo",
+  "/product-images/chicken-lollipop.jpg": "Fresh raw chicken lollipop cuts arranged on a plate",
   "/product-images/chicken-mince.jpg": "Raw mince; species not verified by the photo source",
   "/product-images/mutton-boneless.jpg": "Fresh raw boneless mutton cubes",
   "/product-images/mutton-liver.jpg": "Raw liver at a butcher display; species not verified by the photo source",
