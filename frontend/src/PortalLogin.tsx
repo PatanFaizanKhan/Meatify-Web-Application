@@ -65,7 +65,7 @@ export default function PortalLogin({ title, allowedRoles, onAuthenticated }: Pr
       const session = await changeCustomerPassword({
         current_password: password,
         new_password: newPassword,
-      });
+      }, temporarySession.access_token);
       saveSession(session);
       onAuthenticated(session.user);
     } catch (error) {

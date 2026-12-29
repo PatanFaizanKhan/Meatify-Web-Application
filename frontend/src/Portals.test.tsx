@@ -277,6 +277,44 @@ describe("customer and staff portals", () => {
     expect(await screen.findByText("Admin destination")).toBeInTheDocument();
   });
 
+  it("uses the temporary Admin token to set the required first password", async () => {
+    const temporaryAdminSession: AuthSession = {
+      ...adminSession,
+      user: { ...adminSession.user, must_change_password: true },
+    };
+    mocks.loginCustomer.mockResolvedValue(temporaryAdminSession);
+    mocks.changeCustomerPassword.mockResolvedValue(adminSession);
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter initialEntries={["/admin/login"]}>
+          <Routes>
+            <Route path="/admin/login" element={<AdminDashboard />} />
+            <Route path="/admin" element={<p>Admin dashboard destination</p>} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    fireEvent.change(screen.getByLabelText("Email"), { target: { value: adminSession.user.email } });
+    fireEvent.change(screen.getByLabelText("Password"), { target: { value: "temporary-admin-password" } });
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    expect(await screen.findByRole("heading", { name: "Set a new password" })).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("New password"), { target: { value: "NewAdminSecurePass10!" } });
+    fireEvent.change(screen.getByLabelText("Confirm new password"), { target: { value: "NewAdminSecurePass10!" } });
+    fireEvent.click(screen.getByRole("button", { name: "Change password" }));
+
+    expect(await screen.findByText("Admin dashboard destination")).toBeInTheDocument();
+    expect(mocks.changeCustomerPassword).toHaveBeenCalledWith(
+      {
+        current_password: "temporary-admin-password",
+        new_password: "NewAdminSecurePass10!",
+      },
+      temporaryAdminSession.access_token,
+    );
+    expect(sessionStorage.getItem("meatify-access-token")).toBe(adminSession.access_token);
+  });
+
   it("requires a temporary delivery password to be changed before portal access", async () => {
     const temporaryDeliverySession: AuthSession = {
       ...deliverySession,
@@ -300,7 +338,7 @@ describe("customer and staff portals", () => {
     expect(mocks.changeCustomerPassword).toHaveBeenCalledWith({
       current_password: "temporary",
       new_password: "MyNewStrongPass10!",
-    });
+    }, temporaryDeliverySession.access_token);
   });
 
   it("keeps the existing password policy for registration", async () => {

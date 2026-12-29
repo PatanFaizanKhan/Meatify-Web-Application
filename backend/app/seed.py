@@ -1,5 +1,6 @@
 import os
 import re
+from typing import Literal
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -222,43 +223,61 @@ def _slugify(value: str) -> str:
     return re.sub(r"-+", "-", re.sub(r"[^a-z0-9]+", "-", value.lower())).strip("-")[:120]
 
 
+def _bootstrap_initial_account(
+    db: Session,
+    role: str,
+    prefix: str,
+    default_name: str,
+    *,
+    reset_existing_password: bool = False,
+) -> Literal["unconfigured", "unchanged", "reset", "created"]:
+    email = os.getenv(f"{prefix}_EMAIL", "").strip().lower()
+    password = os.getenv(f"{prefix}_PASSWORD", "")
+    full_name = os.getenv(f"{prefix}_NAME", default_name).strip()
+    configured = (bool(email), bool(password))
+    if not any(configured):
+        return "unconfigured"
+    if not all(configured):
+        raise RuntimeError(f"{prefix}_EMAIL and {prefix}_PASSWORD must both be configured")
+    if "@" not in email or any(character.isspace() for character in email):
+        raise RuntimeError(f"{prefix}_EMAIL must be a valid email address")
+    if len(password) < 12:
+        raise RuntimeError(f"{prefix}_PASSWORD must contain at least 12 characters")
+    if not 2 <= len(full_name) <= 120:
+        raise RuntimeError(f"{prefix}_NAME must contain between 2 and 120 characters")
+    if reset_existing_password and role != "admin":
+        raise ValueError("Only the initial Admin password can be reset by this setup command")
+
+    user = db.scalar(select(User).where(User.email == email))
+    if user is not None:
+        if user.role != role or not user.is_active:
+            raise RuntimeError(
+                f"Configured initial {role} email is already used by an inactive or different-role account"
+            )
+        if reset_existing_password:
+            user.password_hash = hash_password(password)
+            user.must_change_password = True
+            user.token_version += 1
+            return "reset"
+        return "unchanged"
+    db.add(
+        User(
+            email=email,
+            password_hash=hash_password(password),
+            full_name=full_name,
+            role=role,
+            must_change_password=True,
+        )
+    )
+    return "created"
+
+
 def _bootstrap_staff_accounts(db: Session) -> None:
-    accounts = (
+    for role, prefix, default_name in (
         ("admin", "MEATIFY_INITIAL_ADMIN", "MEATIFY Initial Administrator"),
         ("delivery", "MEATIFY_INITIAL_DELIVERY", "MEATIFY Initial Delivery Partner"),
-    )
-    for role, prefix, default_name in accounts:
-        email = os.getenv(f"{prefix}_EMAIL", "").strip().lower()
-        password = os.getenv(f"{prefix}_PASSWORD", "")
-        full_name = os.getenv(f"{prefix}_NAME", default_name).strip()
-        configured = (bool(email), bool(password))
-        if not any(configured):
-            continue
-        if not all(configured):
-            raise RuntimeError(f"{prefix}_EMAIL and {prefix}_PASSWORD must both be configured")
-        if "@" not in email or any(character.isspace() for character in email):
-            raise RuntimeError(f"{prefix}_EMAIL must be a valid email address")
-        if len(password) < 12:
-            raise RuntimeError(f"{prefix}_PASSWORD must contain at least 12 characters")
-        if not 2 <= len(full_name) <= 120:
-            raise RuntimeError(f"{prefix}_NAME must contain between 2 and 120 characters")
-
-        user = db.scalar(select(User).where(User.email == email))
-        if user is not None:
-            if user.role != role or not user.is_active:
-                raise RuntimeError(
-                    f"Configured initial {role} email is already used by an inactive or different-role account"
-                )
-            continue
-        db.add(
-            User(
-                email=email,
-                password_hash=hash_password(password),
-                full_name=full_name,
-                role=role,
-                must_change_password=True,
-            )
-        )
+    ):
+        _bootstrap_initial_account(db, role, prefix, default_name)
 
 
 def _catalog_definitions() -> list[tuple[str, str, str, str]]:

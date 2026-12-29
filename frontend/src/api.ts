@@ -40,7 +40,7 @@ export const api = axios.create({
 
 api.interceptors.request.use((config) => {
   const token = sessionStorage.getItem("meatify-access-token");
-  if (token) config.headers.Authorization = `Bearer ${token}`;
+  if (token && !config.headers.Authorization) config.headers.Authorization = `Bearer ${token}`;
   return config;
 });
 
@@ -253,8 +253,12 @@ export async function loginCustomer(payload: {
 export async function changeCustomerPassword(payload: {
   current_password: string;
   new_password: string;
-}): Promise<AuthSession> {
-  const { data } = await api.post<AuthSession>("/api/v1/auth/password/change", payload);
+}, temporaryAccessToken: string): Promise<AuthSession> {
+  const { data } = await api.post<AuthSession>(
+    "/api/v1/auth/password/change",
+    payload,
+    { headers: { Authorization: `Bearer ${temporaryAccessToken}` } },
+  );
   return data;
 }
 

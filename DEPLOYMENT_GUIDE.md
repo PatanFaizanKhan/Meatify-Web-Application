@@ -38,6 +38,14 @@ Password recovery requires:
 
 Set secrets in Render's environment UI, not in GitHub files. After changing environment variables, save and redeploy/restart the backend. Admin and Delivery sign-in are at `/admin/login` and `/delivery/login`; only accounts with the `admin` role can access Admin APIs. To recover an existing Admin account, configure SMTP and use **Forgot password?**. The account bootstrap does not overwrite existing credentials.
 
+If the Admin email already exists but its password needs to be synchronized with the configured Render secret, run this once from the `meatify-api` service shell after setting both Admin environment variables:
+
+```powershell
+python -m app.admin_setup --reset-existing-password
+```
+
+The command reads the password from the service environment, hashes it, revokes old sessions, and requires a password change at next sign-in. It refuses to modify an inactive account or an account with a different role. Do not pass passwords as command arguments.
+
 ## Important deployment limits
 
 - The Blueprint uses Render free plans. Free services can sleep, and free database plans have availability/retention limits; review Render's current plan terms and upgrade for production orders and backups.
