@@ -37,6 +37,7 @@ import {
 } from "./api";
 import PortalLogin from "./PortalLogin";
 import { categoryImageAltFor, categoryImageFor, categoryImageUrlFor } from "./categoryImages";
+import { productDiscountPercent } from "./productPricing";
 import { clearSession, readStoredUser } from "./session";
 import type { AdminCoupon, AdminPincode, Category, Product, ProductWrite, Subcategory, User } from "./types";
 import type { AdminCouponWrite, AdminStaffWrite, CategoryWrite, SubcategoryWrite } from "./api";
@@ -90,6 +91,7 @@ const emptyProduct: ProductWrite = {
   subcategory: "",
   variation_group: "",
   price_paise: 0,
+  compare_at_price_paise: null,
   unit_label: "500 g",
   is_active: false,
   sort_order: 0,
@@ -647,6 +649,7 @@ export default function AdminDashboard() {
               <label>Variation group<input value={productDraft.variation_group} onChange={(event) => setProductDraft({ ...productDraft, variation_group: event.target.value })} placeholder="Same key groups sizes / packages" /></label>
               <label>Weight / package<input value={productDraft.unit_label} onChange={(event) => setProductDraft({ ...productDraft, unit_label: event.target.value })} required /></label>
               <label>Price (paise)<input type="number" min="0" value={productDraft.price_paise} onChange={(event) => setProductDraft({ ...productDraft, price_paise: Number(event.target.value) })} required /></label>
+              <label>Compare-at price (paise)<input type="number" min="0" value={productDraft.compare_at_price_paise ?? ""} onChange={(event) => setProductDraft({ ...productDraft, compare_at_price_paise: event.target.value ? Number(event.target.value) : null })} /></label>
               <label>Primary image URL<input type="url" value={productDraft.image_url} onChange={(event) => setProductDraft({ ...productDraft, image_url: event.target.value })} /></label>
               <label>Description<input value={productDraft.description} onChange={(event) => setProductDraft({ ...productDraft, description: event.target.value })} /></label>
               <label>Display order<input type="number" min="0" value={productDraft.sort_order} onChange={(event) => setProductDraft({ ...productDraft, sort_order: Number(event.target.value) })} /></label>
@@ -722,7 +725,12 @@ export default function AdminDashboard() {
                   <td><strong>{product.name}</strong><small>{product.slug}</small></td>
                   <td>{product.category.name}<small>{product.subcategory || "No subcategory"} · {product.variation_group || "Ungrouped"}</small></td>
                   <td>{product.unit_label}</td>
-                  <td>{money(product.price_paise)}</td>
+                  <td>
+                    {money(product.price_paise)}
+                    {productDiscountPercent(product.price_paise, product.compare_at_price_paise) !== null && (
+                      <small><del>{money(product.compare_at_price_paise ?? 0)}</del></small>
+                    )}
+                  </td>
                   <td>{product.available_quantity}</td>
                   <td><span className="status-pill">{product.available_quantity > 0 ? "in stock" : "out of stock"}</span><small>{product.is_active ? "active" : "inactive"}</small></td>
                   <td>{isAdmin && <div className="portal-row-actions">
@@ -737,6 +745,7 @@ export default function AdminDashboard() {
                         subcategory: product.subcategory,
                         variation_group: product.variation_group,
                         price_paise: product.price_paise,
+                        compare_at_price_paise: product.compare_at_price_paise ?? null,
                         unit_label: product.unit_label,
                         is_active: product.is_active,
                         sort_order: product.sort_order,

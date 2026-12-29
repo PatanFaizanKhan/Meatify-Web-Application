@@ -8,6 +8,7 @@ import CustomerLoginPage from "./CustomerLoginPage";
 import CustomerPasswordResetPage from "./CustomerPasswordResetPage";
 import DeliveryPortal from "./DeliveryPortal";
 import OrdersPage from "./OrdersPage";
+import ProductDetailsPage from "./ProductDetailsPage";
 import "./styles.css";
 
 const queryClient = new QueryClient({
@@ -23,6 +24,7 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
           <Route path="/login" element={<CustomerLoginPage />} />
           <Route path="/reset-password" element={<CustomerPasswordResetPage />} />
           <Route path="/account" element={<OrdersPage />} />
+          <Route path="/products/:slug" element={<ProductDetailsPage />} />
           <Route path="/admin" element={<AdminDashboard />} />
           <Route path="/delivery" element={<DeliveryPortal />} />
           <Route path="/admin/login" element={<AdminDashboard />} />

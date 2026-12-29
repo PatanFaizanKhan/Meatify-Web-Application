@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { isAxiosError } from "axios";
+import { useLocation, useNavigate } from "react-router-dom";
 import CheckoutPanel from "./CheckoutPanel";
 import DeliveryQuote from "./DeliveryQuote";
 import {
@@ -35,20 +36,15 @@ import {
 import { checkServiceability, fetchActiveOffers, fetchCart, fetchCategories, fetchProductDetail, fetchProducts, fetchSubcategories, removeCartItem, searchServiceAreas, setCartItem } from "./api";
 import { cartCount, cartSubtotalPaise, clearGuestCart, readCart, readGuestCart, saveCart, type CartLine } from "./cart";
 import { categoryImageAltFor, categoryImageFor, categoryImageUrlFor } from "./categoryImages";
+import { productImageAltFor, productImageFor, productPlaceholderFor } from "./productMedia";
+import { groupProducts } from "./productGroups";
+import { productDiscountPercent } from "./productPricing";
 import { readStoredUser, SESSION_CHANGE_EVENT } from "./session";
 import type { Offer, Product, Subcategory, User } from "./types";
 
 const money = (paise: number) =>
   new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 }).format(paise / 100);
 
-const PRODUCT_PLACEHOLDERS: Record<string, string> = {
-  chicken: "/placeholders/chicken.svg",
-  mutton: "/placeholders/mutton.svg",
-  seafood: "/placeholders/seafood.svg",
-  eggs: "/placeholders/eggs.svg",
-};
-const placeholderFor = (slug: string) =>
-  PRODUCT_PLACEHOLDERS[slug] ?? "/product-placeholder.svg";
 const SUBCATEGORY_LABELS: Record<string, Record<string, string>> = {
   mutton: {
     "Mutton Curry Cuts": "Mutton Curry Cut",
@@ -61,38 +57,6 @@ const SUBCATEGORY_LABELS: Record<string, Record<string, string>> = {
 };
 const subcategoryLabelFor = (categorySlug: string, name: string) =>
   SUBCATEGORY_LABELS[categorySlug]?.[name] ?? name;
-const PRODUCT_IMAGE_ALT_TEXTS: Record<string, string> = {
-  "/product-images/chicken-curry-cut-platter.jpg": "Fresh raw bone-in chicken curry cuts on a platter",
-  "/product-images/chicken-livers.jpg": "Fresh raw chicken livers in a bowl with garnish",
-  "/product-images/chicken-keema.jpg": "Fresh ground chicken in a bowl",
-  "/product-images/chicken-boneless-cubes.jpg": "Fresh boneless chicken cubes with parsley garnish",
-  "/product-images/chicken-breast.jpg": "Fresh raw boneless chicken breast fillets",
-  "/product-images/chicken-lollipop.jpg": "Fresh raw chicken lollipop cuts arranged on a plate",
-  "/product-images/chicken-mince.jpg": "Raw mince; species not verified by the photo source",
-  "/product-images/mutton-boneless.jpg": "Fresh raw boneless mutton cubes",
-  "/product-images/mutton-liver.jpg": "Raw liver at a butcher display; species not verified by the photo source",
-  "/product-images/mutton-mince.jpg": "Raw ground meat; species not verified by the photo source",
-  "/product-images/mutton-chops.jpg": "Fresh raw lamb chops",
-  "/product-images/rohu-steaks.jpg": "Raw fish steaks; species not verified by the photo source",
-  "/product-images/seer-fish-steaks.jpg": "Raw fish steaks; species not verified by the photo source",
-  "/product-images/pomfret-curry-cut.jpg": "Raw silver pomfret slices; illustrative curry-cut photo",
-};
-const productImageFor = (product: Product) =>
-  product.image_url || product.images[0]?.image_url || placeholderFor(product.category.slug);
-const productImageAltFor = (product: Product) => {
-  const imageUrl = product.image_url || product.images[0]?.image_url;
-  const galleryAlt = product.images.find((image) => image.image_url === imageUrl)?.alt_text;
-  return galleryAlt || (imageUrl && PRODUCT_IMAGE_ALT_TEXTS[imageUrl]) || product.name;
-};
-
-function groupProducts(products: Product[]): Product[][] {
-  return Object.values(products.reduce<Record<string, Product[]>>((groups, product) => {
-    const key = product.variation_group || product.slug;
-    (groups[key] ??= []).push(product);
-    return groups;
-  }, {}));
-}
-
 interface ProductShelfProps {
   id: string;
   eyebrow: string;
@@ -133,6 +97,7 @@ function ProductShelf({
         <div className="home-shelf-grid">
           {groups.map((variations) => {
             const product = variations.find((item) => item.available_quantity > 0) ?? variations[0];
+            const discountPercent = productDiscountPercent(product.price_paise, product.compare_at_price_paise);
             return (
               <article className="shelf-product-card" key={variations[0].variation_group || product.slug}>
                 <button
@@ -147,14 +112,17 @@ function ProductShelf({
                     loading="lazy"
                     decoding="async"
                     onError={(event) => {
-                      event.currentTarget.src = placeholderFor(product.category.slug);
+                      event.currentTarget.src = productPlaceholderFor(product.category.slug);
                     }}
                   />
                 </button>
                 <div className="shelf-product-copy">
                   <span>{product.category.name}</span>
                   <h3><button type="button" onClick={() => onSelect(product)}>{product.name}</button></h3>
-                  <p>{money(product.price_paise)} <small>/ {product.unit_label}</small></p>
+                  <p className="shelf-product-price">
+                    <strong>{money(product.price_paise)}</strong> <small>/ {product.unit_label}</small>
+                    {discountPercent !== null && <><del>{money(product.compare_at_price_paise ?? 0)}</del><b className="product-discount-inline">{discountPercent}% off</b></>}
+                  </p>
                   <button
                     type="button"
                     className="shelf-add-button"
@@ -213,6 +181,8 @@ const SPECIALTY_PILLARS = [
 ] as const;
 
 function App() {
+  const location = useLocation();
+  const navigate = useNavigate();
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("");
   const [subcategory, setSubcategory] = useState("");
@@ -231,10 +201,6 @@ function App() {
     }
   });
   const [selectedVariations, setSelectedVariations] = useState<Record<string, number>>({});
-  const [detailSlug, setDetailSlug] = useState<string | null>(null);
-  const [detailVariantId, setDetailVariantId] = useState<number | null>(null);
-  const [detailImageUrl, setDetailImageUrl] = useState("");
-  const [detailQuantity, setDetailQuantity] = useState(1);
   const [cartOpen, setCartOpen] = useState(false);
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [locationOpen, setLocationOpen] = useState(false);
@@ -352,6 +318,13 @@ function App() {
   }, []);
 
   useEffect(() => {
+    if (location.pathname === "/" && new URLSearchParams(location.search).get("basket") === "open") {
+      setCartOpen(true);
+      navigate("/", { replace: true });
+    }
+  }, [location.pathname, location.search, navigate]);
+
+  useEffect(() => {
     if (heroPaused || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
     const timer = window.setInterval(() => {
       setHeroSlide((current) => (current + 1) % heroSlides.length);
@@ -364,29 +337,6 @@ function App() {
     queryKey: ["subcategories", category],
     queryFn: () => fetchSubcategories(category || undefined),
   });
-  const productDetailQuery = useQuery({
-    queryKey: ["product-detail", detailSlug],
-    queryFn: () => fetchProductDetail(detailSlug as string),
-    enabled: detailSlug !== null,
-  });
-  const detailBase = productDetailQuery.data;
-  const detailProduct = detailBase?.variations.find((item) => item.id === detailVariantId) ?? detailBase;
-  const detailCategorySlug = detailProduct?.category.slug;
-  const relatedProductsQuery = useQuery({
-    queryKey: ["related-products", detailCategorySlug, detailProduct?.id],
-    queryFn: () => fetchProducts({ category: detailCategorySlug, in_stock: true, limit: 8 }),
-    enabled: detailCategorySlug !== undefined,
-    staleTime: 60_000,
-  });
-  const relatedProductGroups = detailProduct
-    ? groupProducts(relatedProductsQuery.data?.items ?? [])
-        .filter((variations) => {
-          const related = variations[0];
-          return (related.variation_group || related.slug)
-            !== (detailProduct.variation_group || detailProduct.slug);
-        })
-        .slice(0, 4)
-    : [];
   const productsQuery = useInfiniteQuery({
     queryKey: ["products", query, category, subcategory, sort, minPrice, maxPrice, inStockOnly],
     initialPageParam: 0,
@@ -439,10 +389,7 @@ function App() {
   }
 
   function showProductDetail(product: Product) {
-    setDetailSlug(product.slug);
-    setDetailVariantId(product.id);
-    setDetailImageUrl("");
-    setDetailQuantity(1);
+    navigate(`/products/${encodeURIComponent(product.slug)}`);
   }
 
   function updateCart(next: CartLine[]) {
@@ -906,7 +853,7 @@ function App() {
               {subcategoriesQuery.data.map((item) => (
                 <button type="button" key={item.id} className={`subcategory-card ${subcategory === item.name ? "active" : ""}`} onClick={() => setSubcategory(item.name)}>
                   <img
-                    src={item.image_url || placeholderFor(category)}
+                    src={item.image_url || productPlaceholderFor(category)}
                     alt={item.image_alt || `${item.name} image placeholder`}
                     loading="lazy"
                     onError={(event) => {
@@ -936,12 +883,14 @@ function App() {
                 const product = variations.find((item) => item.id === selectedVariations[groupKey]) ?? variations[0];
                 const inCart = cart.find((line) => line.product.id === product.id)?.quantity ?? 0;
                 const isLiked = liked.includes(product.slug);
+                const discountPercent = productDiscountPercent(product.price_paise, product.compare_at_price_paise);
                 return (
                   <article className="product-card" key={groupKey}>
                     <div className="product-image-wrap">
                         <button type="button" className="product-image-button" onClick={() => showProductDetail(product)} aria-label={`View details for ${product.name}`}>
-                          <img src={productImageFor(product)} alt={productImageAltFor(product)} loading={index > 2 ? "lazy" : "eager"} onError={(event) => { event.currentTarget.src = placeholderFor(product.category.slug); }} />
+                          <img src={productImageFor(product)} alt={productImageAltFor(product)} loading={index > 2 ? "lazy" : "eager"} onError={(event) => { event.currentTarget.src = productPlaceholderFor(product.category.slug); }} />
                         </button>
+                      {discountPercent !== null && <span className="product-discount-badge">{discountPercent}% off</span>}
                       <button className={`wishlist-button ${isLiked ? "liked" : ""}`} aria-label={`${isLiked ? "Remove" : "Add"} ${product.name} ${isLiked ? "from" : "to"} wishlist`} onClick={() => setLiked(isLiked ? liked.filter((slug) => slug !== product.slug) : [...liked, product.slug])}>
                         <Heart size={17} fill={isLiked ? "currentColor" : "none"} />
                       </button>
@@ -971,7 +920,10 @@ function App() {
                         </label>
                       )}
                       <div className="product-bottom">
-                        <div><strong>{money(product.price_paise)}</strong><span> / {product.unit_label} · Net wt.</span></div>
+                        <div className="product-price-stack">
+                          <strong>{money(product.price_paise)}</strong><span> / {product.unit_label} · Net wt.</span>
+                          {discountPercent !== null && <del>{money(product.compare_at_price_paise ?? 0)}</del>}
+                        </div>
                         <button className={`add-button ${inCart ? "added" : ""}`} disabled={product.available_quantity === 0} onClick={() => addToCart(product)} aria-label={`Add ${product.name} to basket`}>
                           {product.available_quantity === 0 ? "Out of stock" : inCart ? <><Check size={15} /> Added ({inCart})</> : <><Plus size={16} /> Add</>}
                         </button>
@@ -1061,113 +1013,6 @@ function App() {
         </nav>
         <span className="footer-copy">© 2026 MEATIFY. Made for good meals.</span>
       </footer>
-
-      {detailSlug && (
-        <div className="modal-backdrop" onMouseDown={(event) => {
-          if (event.target === event.currentTarget) setDetailSlug(null);
-        }}>
-          <section className="product-detail-modal" role="dialog" aria-modal="true" aria-labelledby="product-detail-title">
-            <button className="modal-close" onClick={() => setDetailSlug(null)} aria-label="Close product details"><X size={19} /></button>
-            {productDetailQuery.isPending ? (
-              <p role="status">Loading product details...</p>
-            ) : productDetailQuery.isError || !detailProduct ? (
-              <div role="alert"><h2>Product details unavailable</h2><p>Please try again shortly.</p><button className="outline-button" onClick={() => void productDetailQuery.refetch()}>Retry</button></div>
-            ) : (
-              <div className="product-detail-layout">
-                <div>
-                  <img
-                    className="product-detail-image"
-                    src={detailImageUrl || detailProduct.images[0]?.image_url || productImageFor(detailProduct)}
-                    alt={detailImageUrl ? detailProduct.images.find((image) => image.image_url === detailImageUrl)?.alt_text || productImageAltFor(detailProduct) : detailProduct.images[0]?.alt_text || productImageAltFor(detailProduct)}
-                    onError={(event) => { event.currentTarget.src = placeholderFor(detailProduct.category.slug); }}
-                  />
-                  {detailProduct.images.length > 1 && (
-                    <div className="product-detail-thumbnails">
-                      {detailProduct.images.map((image) => (
-                        <button key={image.id} type="button" onClick={() => setDetailImageUrl(image.image_url)}>
-                          <img src={image.image_url} alt={image.alt_text || `${detailProduct.name} view`} loading="lazy" />
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                  {!detailProduct.image_url && detailProduct.images.length === 0 && (
-                    <small className="missing-asset-note">
-                      Matching product photography is not configured. Upload this exact cut in the admin catalog; category photos are not substituted.
-                    </small>
-                  )}
-                  {detailProduct.image_url && PRODUCT_IMAGE_ALT_TEXTS[detailProduct.image_url]?.includes("not verified") && (
-                    <small className="missing-asset-note">
-                      This reference photo shows the cut, but its source does not confirm the product species.
-                    </small>
-                  )}
-                </div>
-                <div className="product-detail-copy">
-                  <span className="eyebrow">{detailProduct.category.name} · {detailProduct.subcategory || "Fresh selection"}</span>
-                  <h2 id="product-detail-title">{detailProduct.name}</h2>
-                  <p>{detailProduct.description || "Fresh product details will be updated by the store team."}</p>
-                  {detailBase && detailBase.variations.length > 1 && (
-                    <label className="variation-picker">
-                      <span>Choose weight or package</span>
-                      <select value={detailProduct.id} onChange={(event) => {
-                        setDetailVariantId(Number(event.target.value));
-                        setDetailImageUrl("");
-                        setDetailQuantity(1);
-                      }}>
-                        {detailBase.variations.map((variation) => <option value={variation.id} key={variation.id}>{variation.unit_label} · {money(variation.price_paise)}</option>)}
-                      </select>
-                    </label>
-                  )}
-                  <p className="detail-stock">{detailProduct.available_quantity > 0 ? `${detailProduct.available_quantity} available` : "Currently out of stock"}</p>
-                  <div className="detail-purchase-row">
-                    <strong>{money(detailProduct.price_paise)} <small>/ {detailProduct.unit_label}</small></strong>
-                    <div className="detail-quantity-control" aria-label="Choose quantity">
-                      <button
-                        type="button"
-                        aria-label={`Decrease quantity of ${detailProduct.name}`}
-                        disabled={detailQuantity <= 1}
-                        onClick={() => setDetailQuantity((current) => Math.max(1, current - 1))}
-                      ><Minus size={15} /></button>
-                      <output aria-live="polite">{detailQuantity}</output>
-                      <button
-                        type="button"
-                        aria-label={`Increase quantity of ${detailProduct.name}`}
-                        disabled={detailQuantity >= detailProduct.available_quantity}
-                        onClick={() => setDetailQuantity((current) => Math.min(detailProduct.available_quantity, current + 1))}
-                      ><Plus size={15} /></button>
-                    </div>
-                    <button className="primary-button" disabled={detailProduct.available_quantity === 0} onClick={() => addToCart(detailProduct, detailQuantity)}>
-                      {detailProduct.available_quantity === 0 ? "Out of stock" : "Add to basket"} <Plus size={16} />
-                    </button>
-                  </div>
-                  {relatedProductsQuery.isError && <p className="inline-error" role="alert">Related products couldn't load.</p>}
-                  {relatedProductsQuery.data && relatedProductGroups.length > 0 && (
-                    <section className="related-products" aria-labelledby="related-products-title">
-                      <h3 id="related-products-title">You may also like</h3>
-                      <div className="related-products-grid">
-                        {relatedProductGroups.map((variations) => {
-                          const product = variations.find((item) => item.available_quantity > 0) ?? variations[0];
-                          return (
-                            <button
-                              type="button"
-                              className="related-product"
-                              key={variations[0].variation_group || product.slug}
-                              onClick={() => showProductDetail(product)}
-                            >
-                              <img src={productImageFor(product)} alt={productImageAltFor(product)} loading="lazy" />
-                              <strong>{product.name}</strong>
-                              <span>{money(product.price_paise)} / {product.unit_label}</span>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </section>
-                  )}
-                </div>
-              </div>
-            )}
-          </section>
-        </div>
-      )}
 
       {locationOpen && (
         <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setLocationOpen(false); }}>

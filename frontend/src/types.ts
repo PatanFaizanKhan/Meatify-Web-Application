@@ -32,6 +32,7 @@ export interface Product {
   subcategory_image_alt: string;
   variation_group: string;
   price_paise: number;
+  compare_at_price_paise?: number | null;
   unit_label: string;
   available_quantity: number;
   is_active: boolean;
@@ -76,6 +77,7 @@ export interface ProductWrite {
   subcategory: string;
   variation_group: string;
   price_paise: number;
+  compare_at_price_paise?: number | null;
   unit_label: string;
   is_active: boolean;
   sort_order: number;

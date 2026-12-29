@@ -35,6 +35,36 @@ def test_admin_can_create_inactive_product_sku_and_active_sku_needs_price(client
     assert invalid_active.status_code == 422
 
 
+def test_admin_product_discount_requires_a_higher_compare_at_price(client, admin_headers):
+    payload = {
+        "category_id": 1,
+        "name": "Discounted Test Chicken",
+        "slug": "discounted-test-chicken",
+        "description": "Test product",
+        "image_url": "",
+        "subcategory": "Curry Cuts",
+        "variation_group": "discounted-test-chicken",
+        "price_paise": 25000,
+        "compare_at_price_paise": 30000,
+        "unit_label": "500 g",
+        "is_active": True,
+        "sort_order": 21,
+    }
+
+    created = client.post("/api/v1/admin/products", headers=admin_headers, json=payload)
+
+    assert created.status_code == 201
+    assert created.json()["compare_at_price_paise"] == 30000
+    assert client.get("/api/v1/products/discounted-test-chicken").json()["compare_at_price_paise"] == 30000
+
+    invalid = client.post(
+        "/api/v1/admin/products",
+        headers=admin_headers,
+        json={**payload, "slug": "invalid-discounted-test-chicken", "compare_at_price_paise": 25000},
+    )
+    assert invalid.status_code == 422
+
+
 def test_admin_removes_product_from_store_without_deleting_order_history(
     client,
     admin_headers,

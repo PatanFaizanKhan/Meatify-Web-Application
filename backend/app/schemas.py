@@ -50,6 +50,7 @@ class ProductRead(BaseModel):
     subcategory_image_alt: str
     variation_group: str
     price_paise: int = Field(ge=0)
+    compare_at_price_paise: int | None = Field(default=None, ge=0)
     unit_label: str
     available_quantity: int = Field(ge=0)
     is_active: bool

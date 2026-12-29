@@ -1,8 +1,9 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { BrowserRouter } from "react-router-dom";
+import { BrowserRouter, Route, Routes } from "react-router-dom";
 import App from "./App";
+import ProductDetailsPage from "./ProductDetailsPage";
 import {
   checkServiceability,
   fetchAddresses,
@@ -97,10 +98,17 @@ vi.mock("./api", () => ({
 }));
 
 function renderApp() {
+  window.history.replaceState({}, "", "/");
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={queryClient}>
-      <BrowserRouter><App /></BrowserRouter>
+      <BrowserRouter>
+        <Routes>
+          <Route path="/" element={<App />} />
+          <Route path="/products/:slug" element={<ProductDetailsPage />} />
+          <Route path="*" element={<App />} />
+        </Routes>
+      </BrowserRouter>
     </QueryClientProvider>,
   );
 }
@@ -201,7 +209,7 @@ describe("customer storefront", () => {
     });
   });
 
-  it("supports product detail quantity, related products, and adding the selected quantity to the basket", async () => {
+  it("opens a standalone product page with quantity, related products, and basket integration", async () => {
     const relatedProduct: Product = {
       ...product,
       id: 2,
@@ -219,6 +227,8 @@ describe("customer storefront", () => {
     renderApp();
 
     fireEvent.click(await screen.findByRole("button", { name: "View details for Chicken Curry Cut" }));
+    expect(await screen.findByRole("heading", { name: "Chicken Curry Cut" })).toBeInTheDocument();
+    expect(window.location.pathname).toBe("/products/chicken-curry-cut");
     expect(await screen.findByRole("heading", { name: "You may also like" })).toBeInTheDocument();
     expect(screen.getByText("Chicken Breast Boneless", { selector: ".related-product strong" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Increase quantity of Chicken Curry Cut" }));
@@ -226,7 +236,25 @@ describe("customer storefront", () => {
     expect(screen.getByText("3", { selector: "output" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Add to basket" }));
 
+    expect(await screen.findByText("3 × Chicken Curry Cut added to your basket.", { selector: ".product-page-success" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("link", { name: "View basket, 3 items" }));
     expect(await screen.findByRole("button", { name: "Open cart, 3 items" })).toBeInTheDocument();
+  });
+
+  it("limits product detail additions to the remaining available stock", async () => {
+    localStorage.setItem("meatify-cart-v1", JSON.stringify([{ product, quantity: 9 }]));
+    renderApp();
+
+    fireEvent.click(await screen.findByRole("button", { name: "View details for Chicken Curry Cut" }));
+    const addButton = await screen.findByRole("button", { name: "Add to basket" });
+    expect(addButton).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Increase quantity of Chicken Curry Cut" })).toBeDisabled();
+
+    fireEvent.click(addButton);
+
+    expect(await screen.findByText("1 × Chicken Curry Cut added to your basket.", { selector: ".product-page-success" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Stock limit reached" })).toBeDisabled();
+    expect(JSON.parse(localStorage.getItem("meatify-cart-v1") || "[]")[0].quantity).toBe(10);
   });
 
   it("asks the customer to check the delivery area again after a page reload", async () => {
@@ -391,6 +419,18 @@ describe("customer storefront", () => {
     renderApp();
     const image = await screen.findByRole("img", { name: "Chicken Curry Cut" });
     expect(image).toHaveAttribute("src", "/product-images/chicken-pieces.jpg");
+  });
+
+  it("shows a product discount only when a configured compare-at price is higher", async () => {
+    const discounted = { ...product, compare_at_price_paise: 32000 };
+    vi.mocked(fetchProducts).mockImplementation(async ({ sort = "featured" }) =>
+      sort === "featured" ? { items: [discounted], total: 1 } : { items: [], total: 0 },
+    );
+
+    renderApp();
+
+    expect(await screen.findByText("10% off")).toBeInTheDocument();
+    expect(screen.getByText("₹320", { selector: "del" })).toBeInTheDocument();
   });
 
   it("uses a real category photo when the API category image is a placeholder", async () => {

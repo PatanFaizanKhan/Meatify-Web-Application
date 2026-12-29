@@ -44,6 +44,13 @@ class Subcategory(Base):
 
 class Product(Base):
     __tablename__ = "products"
+    __table_args__ = (
+        CheckConstraint(
+            "compare_at_price_paise IS NULL OR "
+            "(price_paise > 0 AND compare_at_price_paise > price_paise)",
+            name="ck_products_compare_at_price",
+        ),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     category_id: Mapped[int] = mapped_column(ForeignKey("categories.id"), index=True)
@@ -59,6 +66,7 @@ class Product(Base):
     )
     variation_group: Mapped[str] = mapped_column(String(160), default="", index=True)
     price_paise: Mapped[int] = mapped_column(Integer)
+    compare_at_price_paise: Mapped[int | None] = mapped_column(Integer, nullable=True)
     unit_label: Mapped[str] = mapped_column(String(40), default="500 g")
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, index=True)
     sort_order: Mapped[int] = mapped_column(Integer, default=0)

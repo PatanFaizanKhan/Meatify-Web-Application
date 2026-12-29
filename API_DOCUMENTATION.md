@@ -16,7 +16,7 @@ Returns active subcategories which have active products. Optional `category` fil
 
 ## `GET /api/v1/products`
 
-Query parameters: `q` (optional search), `category` (category slug), `subcategory`, `min_price_paise`, `max_price_paise`, `in_stock`, `sort` (`featured`, `price-asc`, `price-desc`, `name`, `bestselling`, or `popular`), `limit` (1–100, default 24), and `offset` (default 0). Bestseller ranking uses units in delivered orders; popular ranking uses units in delivered orders from the last 30 days. Products without qualifying deliveries are excluded from those rankings. Returns `items` and `total`; only active products in active categories are included. Each item includes its `subcategory`, `variation_group`, active SKU `unit_label`, configured price, and available inventory. Active SKUs sharing a `variation_group` are selectable product/package options; the cart continues to reference the selected SKU's product ID.
+Query parameters: `q` (optional search), `category` (category slug), `subcategory`, `min_price_paise`, `max_price_paise`, `in_stock`, `sort` (`featured`, `price-asc`, `price-desc`, `name`, `bestselling`, or `popular`), `limit` (1–100, default 24), and `offset` (default 0). Bestseller ranking uses units in delivered orders; popular ranking uses units in delivered orders from the last 30 days. Products without qualifying deliveries are excluded from those rankings. Returns `items` and `total`; only active products in active categories are included. Each item includes its `subcategory`, `variation_group`, active SKU `unit_label`, configured price, optional `compare_at_price_paise`, and available inventory. A compare-at price must be greater than the positive selling price and is used only for a genuine product-price discount. Active SKUs sharing a `variation_group` are selectable product/package options; the cart continues to reference the selected SKU's product ID.
 
 ## `GET /api/v1/offers`
 
@@ -64,7 +64,7 @@ Admin routes are under `/api/v1/admin`; delivery-partner routes are under `/api/
 
 - `GET /api/v1/admin/products` lists active and inactive SKUs (admins only).
 - `GET /api/v1/admin/reports/sales?days=30` returns daily order counts, paid-order counts, and paid revenue in Asia/Kolkata time. `days` is optional and limited to 7–365.
-- `POST /api/v1/admin/products` and `PATCH /api/v1/admin/products/{product_id}` create or update an SKU (admin-only), including category, subcategory, variation group, unit/package, price in paise, primary image URL, display order and enabled state. An enabled SKU requires a positive configured price.
+- `POST /api/v1/admin/products` and `PATCH /api/v1/admin/products/{product_id}` create or update an SKU (admin-only), including category, subcategory, variation group, unit/package, selling and optional compare-at prices in paise, primary image URL, display order and enabled state. An enabled SKU requires a positive configured price; a compare-at price must be greater than the selling price.
 - `DELETE /api/v1/admin/products/{product_id}` removes an SKU from the storefront by deactivating it; its product ID and order history are retained.
 - `GET /api/v1/admin/categories` and `GET /api/v1/admin/subcategories` list category and subcategory records, including inactive records. Subcategories can be filtered with `category_id`.
 - `GET /api/v1/admin/products/{product_id}/images` lists the SKU gallery.

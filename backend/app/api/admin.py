@@ -68,6 +68,7 @@ class ProductWrite(BaseModel):
     subcategory: str = Field(default="", max_length=100)
     variation_group: str = Field(default="", max_length=160)
     price_paise: int = Field(ge=0)
+    compare_at_price_paise: int | None = Field(default=None, ge=0)
     unit_label: str = Field(default="500 g", min_length=1, max_length=40)
     is_active: bool = True
     sort_order: int = Field(default=0, ge=0)
@@ -76,6 +77,10 @@ class ProductWrite(BaseModel):
     def require_price_for_active_sku(self) -> "ProductWrite":
         if self.is_active and self.price_paise <= 0:
             raise ValueError("An active product must have a positive configured price")
+        if self.compare_at_price_paise is not None and (
+            self.price_paise <= 0 or self.compare_at_price_paise <= self.price_paise
+        ):
+            raise ValueError("Compare-at price must be greater than the positive selling price")
         return self
 
 
