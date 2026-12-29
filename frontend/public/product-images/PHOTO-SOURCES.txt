@@ -59,8 +59,8 @@ chicken-pieces.jpg
   Shown as representative raw chicken pieces.
 
 chicken-breast.jpg
-  https://www.pexels.com/photo/fresh-raw-chicken-meat-with-rosemary-toppings-on-white-surface-5769376/
-  Shown for boneless chicken and the chicken category.
+  User-provided image supplied for the Chicken Breast Boneless product listing.
+  Depicts fresh raw boneless chicken breast fillets.
 
 chicken-drumsticks.jpg
   https://www.pexels.com/photo/raw-chicken-legs-with-seasonings-7140318/
