@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path as FilePath
 from typing import Annotated, Literal
 import uuid
@@ -7,11 +7,14 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Path, Query, UploadFile, status
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
 from sqlalchemy import func, or_, select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload
 
 from app.database import get_db
 from app.models import (
     Category,
+    Coupon,
+    CouponRedemption,
     Delivery,
     Inventory,
     InventoryTransaction,
@@ -106,6 +109,35 @@ class PincodeWrite(BaseModel):
     estimated_delivery_minutes: int | None = Field(default=None, gt=0)
 
 
+class CouponWrite(BaseModel):
+    code: str = Field(min_length=2, max_length=40, pattern=r"^[A-Z0-9][A-Z0-9_-]{1,39}$")
+    description: str = Field(default="", max_length=240)
+    discount_type: Literal["percentage", "fixed"]
+    discount_value: int = Field(ge=1)
+    max_discount_paise: int | None = Field(default=None, ge=0)
+    minimum_order_paise: int = Field(default=0, ge=0)
+    starts_at: datetime | None = None
+    expires_at: datetime | None = None
+    usage_limit: int | None = Field(default=None, ge=0)
+    is_active: bool = True
+
+    @field_validator("code", mode="before")
+    @classmethod
+    def normalize_coupon_code(cls, value: str) -> str:
+        return value.strip().upper() if isinstance(value, str) else value
+
+    @model_validator(mode="after")
+    def validate_coupon_rules(self) -> "CouponWrite":
+        if self.discount_type == "percentage" and self.discount_value > 100:
+            raise ValueError("Percentage discounts cannot exceed 100")
+        if self.starts_at is not None and self.expires_at is not None:
+            starts = self.starts_at.replace(tzinfo=timezone.utc) if self.starts_at.tzinfo is None else self.starts_at
+            expires = self.expires_at.replace(tzinfo=timezone.utc) if self.expires_at.tzinfo is None else self.expires_at
+            if starts >= expires:
+                raise ValueError("Coupon expiry must be after its start time")
+        return self
+
+
 class StaffCreate(BaseModel):
     email: EmailStr
     full_name: str = Field(min_length=2, max_length=120)
@@ -150,6 +182,24 @@ class AdminPincodeRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
+class AdminCouponRead(BaseModel):
+    id: int
+    code: str
+    description: str
+    discount_type: str
+    discount_value: int
+    max_discount_paise: int | None
+    minimum_order_paise: int
+    starts_at: datetime | None
+    expires_at: datetime | None
+    usage_limit: int | None
+    usage_count: int
+    is_active: bool
+    created_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+
 class InventoryRead(BaseModel):
     product_id: int
     product_name: str
@@ -159,6 +209,13 @@ class InventoryRead(BaseModel):
     low_stock_threshold: int
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class SalesReportDay(BaseModel):
+    date: date
+    total_orders: int
+    paid_orders: int
+    revenue_paise: int
 
 
 async def _store_admin_image(file: UploadFile, bucket: str) -> tuple[str, FilePath]:
@@ -187,7 +244,7 @@ async def _store_admin_image(file: UploadFile, bucket: str) -> tuple[str, FilePa
 
 @router.get("/dashboard")
 def dashboard(
-    _: Annotated[User, Depends(require_roles("admin", "staff"))],
+    _: Annotated[User, Depends(require_roles("admin"))],
     db: Annotated[Session, Depends(get_db)],
 ) -> dict[str, int]:
     today_start = datetime.now(ZoneInfo("Asia/Kolkata")).replace(
@@ -269,9 +326,58 @@ def dashboard(
     }
 
 
+@router.get("/reports/sales", response_model=list[SalesReportDay])
+def sales_report(
+    _: Annotated[User, Depends(require_roles("admin"))],
+    db: Annotated[Session, Depends(get_db)],
+    days: int = Query(default=30, ge=7, le=365),
+) -> list[SalesReportDay]:
+    local_timezone = ZoneInfo("Asia/Kolkata")
+    today = datetime.now(local_timezone).date()
+    start_date = today - timedelta(days=days - 1)
+    start_utc = datetime.combine(
+        start_date,
+        time.min,
+        tzinfo=local_timezone,
+    ).astimezone(timezone.utc)
+    end_utc = datetime.combine(
+        today + timedelta(days=1),
+        time.min,
+        tzinfo=local_timezone,
+    ).astimezone(timezone.utc)
+    report = {
+        start_date + timedelta(days=offset): SalesReportDay(
+            date=start_date + timedelta(days=offset),
+            total_orders=0,
+            paid_orders=0,
+            revenue_paise=0,
+        )
+        for offset in range(days)
+    }
+    orders = db.scalars(
+        select(Order).where(
+            Order.created_at >= start_utc,
+            Order.created_at < end_utc,
+        )
+    ).all()
+    for order in orders:
+        created_at = order.created_at
+        if created_at.tzinfo is None:
+            created_at = created_at.replace(tzinfo=timezone.utc)
+        day = created_at.astimezone(local_timezone).date()
+        row = report.get(day)
+        if row is None:
+            continue
+        row.total_orders += 1
+        if order.payment_status == "paid":
+            row.paid_orders += 1
+            row.revenue_paise += order.total_paise
+    return list(report.values())
+
+
 @router.get("/categories", response_model=list[CategoryRead])
 def admin_categories(
-    _: Annotated[User, Depends(require_roles("admin", "staff"))],
+    _: Annotated[User, Depends(require_roles("admin"))],
     db: Annotated[Session, Depends(get_db)],
 ) -> list[Category]:
     return list(db.scalars(select(Category).order_by(Category.sort_order, Category.name)).all())
@@ -341,7 +447,7 @@ async def upload_category_image(
 
 @router.get("/subcategories", response_model=list[SubcategoryRead])
 def admin_subcategories(
-    _: Annotated[User, Depends(require_roles("admin", "staff"))],
+    _: Annotated[User, Depends(require_roles("admin"))],
     db: Annotated[Session, Depends(get_db)],
     category_id: int | None = Query(default=None, ge=1),
 ) -> list[Subcategory]:
@@ -419,7 +525,7 @@ async def upload_subcategory_image(
 
 @router.get("/products", response_model=list[ProductRead])
 def admin_products(
-    _: Annotated[User, Depends(require_roles("admin", "staff"))],
+    _: Annotated[User, Depends(require_roles("admin"))],
     db: Annotated[Session, Depends(get_db)],
     limit: int = Query(default=100, ge=1, le=500),
     offset: int = Query(default=0, ge=0),
@@ -513,7 +619,7 @@ def update_product(
 @router.get("/products/{product_id}/images", response_model=list[ProductImageRead])
 def list_product_images(
     product_id: int,
-    _: Annotated[User, Depends(require_roles("admin", "staff"))],
+    _: Annotated[User, Depends(require_roles("admin"))],
     db: Annotated[Session, Depends(get_db)],
 ) -> list[ProductImage]:
     if db.get(Product, product_id) is None:
@@ -669,7 +775,7 @@ async def upload_product_image(
 
 @router.get("/inventory", response_model=list[InventoryRead])
 def inventory_list(
-    _: Annotated[User, Depends(require_roles("admin", "staff"))],
+    _: Annotated[User, Depends(require_roles("admin"))],
     db: Annotated[Session, Depends(get_db)],
 ) -> list[InventoryRead]:
     rows = db.execute(
@@ -694,7 +800,7 @@ def inventory_list(
 def adjust_inventory(
     product_id: int,
     payload: InventoryAdjustment,
-    user: Annotated[User, Depends(require_roles("admin", "staff"))],
+    user: Annotated[User, Depends(require_roles("admin"))],
     db: Annotated[Session, Depends(get_db)],
 ) -> InventoryRead:
     stock = db.scalar(select(Inventory).where(Inventory.product_id == product_id))
@@ -733,7 +839,7 @@ def adjust_inventory(
 
 @router.get("/pincodes", response_model=list[AdminPincodeRead])
 def admin_pincodes(
-    _: Annotated[User, Depends(require_roles("admin", "staff"))],
+    _: Annotated[User, Depends(require_roles("admin"))],
     db: Annotated[Session, Depends(get_db)],
     q: str | None = Query(default=None, max_length=100),
     serviceable: bool | None = Query(default=None, alias="is_serviceable"),
@@ -799,9 +905,82 @@ def delete_pincode(
     db.commit()
 
 
+@router.get("/coupons", response_model=list[AdminCouponRead])
+def admin_coupons(
+    _: Annotated[User, Depends(require_roles("admin"))],
+    db: Annotated[Session, Depends(get_db)],
+) -> list[Coupon]:
+    return list(db.scalars(select(Coupon).order_by(Coupon.code)).all())
+
+
+@router.post(
+    "/coupons",
+    response_model=AdminCouponRead,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_coupon(
+    payload: CouponWrite,
+    _: Annotated[User, Depends(require_roles("admin"))],
+    db: Annotated[Session, Depends(get_db)],
+) -> Coupon:
+    coupon = Coupon(**payload.model_dump())
+    db.add(coupon)
+    try:
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="A coupon with this code already exists") from exc
+    db.refresh(coupon)
+    return coupon
+
+
+@router.patch("/coupons/{coupon_id}", response_model=AdminCouponRead)
+def update_coupon(
+    coupon_id: int,
+    payload: CouponWrite,
+    _: Annotated[User, Depends(require_roles("admin"))],
+    db: Annotated[Session, Depends(get_db)],
+) -> Coupon:
+    coupon = db.get(Coupon, coupon_id)
+    if coupon is None:
+        raise HTTPException(status_code=404, detail="Coupon not found")
+    for key, value in payload.model_dump().items():
+        setattr(coupon, key, value)
+    try:
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="A coupon with this code already exists") from exc
+    db.refresh(coupon)
+    return coupon
+
+
+@router.delete("/coupons/{coupon_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_coupon(
+    coupon_id: int,
+    _: Annotated[User, Depends(require_roles("admin"))],
+    db: Annotated[Session, Depends(get_db)],
+) -> None:
+    coupon = db.get(Coupon, coupon_id)
+    if coupon is None:
+        raise HTTPException(status_code=404, detail="Coupon not found")
+    has_redemptions = db.scalar(
+        select(CouponRedemption.id)
+        .where(CouponRedemption.coupon_id == coupon_id)
+        .limit(1)
+    ) is not None
+    if has_redemptions or coupon.usage_count > 0:
+        raise HTTPException(
+            status_code=409,
+            detail="Coupon has redemption history; deactivate it instead",
+        )
+    db.delete(coupon)
+    db.commit()
+
+
 @router.get("/customers", response_model=list[UserRead])
 def customers(
-    _: Annotated[User, Depends(require_roles("admin", "staff"))],
+    _: Annotated[User, Depends(require_roles("admin"))],
     db: Annotated[Session, Depends(get_db)],
     limit: int = Query(default=50, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
@@ -834,7 +1013,7 @@ def update_customer(
 
 @router.get("/orders", response_model=list[OrderRead])
 def admin_orders(
-    _: Annotated[User, Depends(require_roles("admin", "staff"))],
+    _: Annotated[User, Depends(require_roles("admin"))],
     db: Annotated[Session, Depends(get_db)],
     status_filter: str | None = Query(default=None, alias="status", max_length=30),
     limit: int = Query(default=50, ge=1, le=100),
@@ -850,7 +1029,7 @@ def admin_orders(
 def change_order_status(
     order_id: int,
     payload: OrderStatusWrite,
-    user: Annotated[User, Depends(require_roles("admin", "staff"))],
+    user: Annotated[User, Depends(require_roles("admin"))],
     db: Annotated[Session, Depends(get_db)],
 ) -> Order:
     order = db.get(Order, order_id)

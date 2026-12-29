@@ -107,6 +107,18 @@ class PasswordResetConfirm(BaseModel):
         return value
 
 
+class ProfileUpdate(BaseModel):
+    full_name: str = Field(min_length=2, max_length=120)
+
+    @field_validator("full_name")
+    @classmethod
+    def normalize_full_name(cls, value: str) -> str:
+        normalized = value.strip()
+        if len(normalized) < 2:
+            raise ValueError("Full name must contain at least 2 non-whitespace characters")
+        return normalized
+
+
 class UserRead(BaseModel):
     id: int
     email: EmailStr
@@ -209,7 +221,7 @@ def request_password_reset(
     user = db.scalar(
         select(User).where(
             User.email == payload.email,
-            User.role == "customer",
+            User.role.in_(["customer", "admin"]),
             User.is_active.is_(True),
         )
     )
@@ -240,11 +252,11 @@ def request_password_reset(
             _send_password_reset_email(user.email, reset_url)
         except HTTPException as error:
             logger.error(
-                "Customer password recovery email delivery failed (%s)",
+                "Account password recovery email delivery failed (%s)",
                 type(error).__name__,
             )
     return {
-        "message": "If an active customer account matches that email, password reset instructions will be sent."
+        "message": "If an active customer or administrator account matches that email, password reset instructions will be sent."
     }
 
 
@@ -267,7 +279,7 @@ def confirm_password_reset(
     user = db.scalar(
         select(User).where(
             User.id == reset_token.user_id,
-            User.role == "customer",
+            User.role.in_(["customer", "admin"]),
             User.is_active.is_(True),
         )
     )
@@ -315,6 +327,20 @@ def get_profile(user: Annotated[User, Depends(get_current_user)]) -> User:
     return user
 
 
+@router.patch("/me", response_model=UserRead)
+def update_profile(
+    payload: ProfileUpdate,
+    user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[Session, Depends(get_db)],
+) -> User:
+    if user.role != "customer":
+        raise HTTPException(status_code=403, detail="Only customer profiles can be edited here")
+    user.full_name = payload.full_name
+    db.commit()
+    db.refresh(user)
+    return user
+
+
 @router.get("/addresses", response_model=list[AddressRead])
 def list_addresses(
     user: Annotated[User, Depends(get_current_user)],
@@ -331,6 +357,25 @@ def create_address(
 ) -> Address:
     address = Address(user_id=user.id, **payload.model_dump())
     db.add(address)
+    db.commit()
+    db.refresh(address)
+    return address
+
+
+@router.patch("/addresses/{address_id}", response_model=AddressRead)
+def update_address(
+    address_id: int,
+    payload: AddressCreate,
+    user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[Session, Depends(get_db)],
+) -> Address:
+    address = db.scalar(
+        select(Address).where(Address.id == address_id, Address.user_id == user.id)
+    )
+    if address is None:
+        raise HTTPException(status_code=404, detail="Address not found")
+    for field, value in payload.model_dump().items():
+        setattr(address, field, value)
     db.commit()
     db.refresh(address)
     return address

@@ -32,7 +32,7 @@ import {
   X,
 } from "lucide-react";
 import { checkServiceability, fetchCart, fetchCategories, fetchProductDetail, fetchProducts, fetchSubcategories, removeCartItem, searchServiceAreas, setCartItem } from "./api";
-import { cartCount, cartSubtotalPaise, readCart, saveCart, type CartLine } from "./cart";
+import { cartCount, cartSubtotalPaise, clearGuestCart, readCart, readGuestCart, saveCart, type CartLine } from "./cart";
 import { categoryImageAltFor, categoryImageFor, categoryImageUrlFor } from "./categoryImages";
 import { readStoredUser, SESSION_CHANGE_EVENT } from "./session";
 import type { Product, Subcategory, User } from "./types";
@@ -119,6 +119,7 @@ function App() {
   const [category, setCategory] = useState("");
   const [subcategory, setSubcategory] = useState("");
   const [cart, setCart] = useState<CartLine[]>(readCart);
+  const [cartSyncMessage, setCartSyncMessage] = useState("");
   const [liked, setLiked] = useState<string[]>(() => {
     try {
       const saved = JSON.parse(localStorage.getItem("meatify-wishlist-v1") || "[]");
@@ -155,10 +156,11 @@ function App() {
       const nextUser = readStoredUser();
       setUser(nextUser);
       if (!nextUser) {
-        setCart([]);
-        saveCart([]);
+        setCart(readCart());
         return;
       }
+      const localCart = readCart();
+      const guestCart = readGuestCart();
       void fetchCart()
         .then(async (items) => {
           const lines = await Promise.all(items.map(async (item) => {
@@ -170,10 +172,42 @@ function App() {
               return null;
             }
           }));
-          setCart(lines.filter((line): line is CartLine => line !== null));
-          saveCart(lines.filter((line): line is CartLine => line !== null));
+          const merged = new Map<number, CartLine>();
+          for (const line of lines) {
+            if (line) merged.set(line.product.id, line);
+          }
+          for (const line of localCart) {
+            const existing = merged.get(line.product.id);
+            if (existing) {
+              existing.quantity = Math.max(existing.quantity, line.quantity);
+            } else {
+              merged.set(line.product.id, line);
+            }
+          }
+          for (const line of guestCart) {
+            const existing = merged.get(line.product.id);
+            if (existing) existing.quantity += line.quantity;
+            else merged.set(line.product.id, line);
+          }
+          const nextCart = [...merged.values()];
+          setCart(nextCart);
+          saveCart(nextCart);
+          clearGuestCart();
+          setCartSyncMessage("");
         })
-        .catch(() => setCart([]));
+        .catch(() => {
+          const merged = new Map<number, CartLine>();
+          for (const line of [...localCart, ...guestCart]) {
+            const existing = merged.get(line.product.id);
+            if (existing) existing.quantity += line.quantity;
+            else merged.set(line.product.id, line);
+          }
+          const nextCart = [...merged.values()];
+          setCart(nextCart);
+          saveCart(nextCart);
+          clearGuestCart();
+          setCartSyncMessage("Your basket is saved on this device, but account sync failed. Please try again before checkout.");
+        });
     };
     window.addEventListener(SESSION_CHANGE_EVENT, syncUser);
     window.addEventListener("storage", syncUser);
@@ -260,12 +294,6 @@ function App() {
   }
 
   function addToCart(product: Product) {
-    if (!readStoredUser()) {
-      updateCart([]);
-      setCheckoutOpen(true);
-      setCartOpen(true);
-      return;
-    }
     const found = cart.find((line) => line.product.id === product.id);
     const next = found
       ? cart.map((line) =>
@@ -274,7 +302,11 @@ function App() {
       : [...cart, { product, quantity: 1 }];
     updateCart(next);
     const quantity = next.find((line) => line.product.id === product.id)?.quantity ?? 1;
-    void setCartItem(product.id, quantity).catch(() => undefined);
+    if (readStoredUser()) {
+      void setCartItem(product.id, quantity).catch(() => {
+        setCartSyncMessage("Your basket is saved on this device, but account sync failed. Please try again before checkout.");
+      });
+    }
     setCheckoutOpen(false);
     setCartOpen(true);
   }
@@ -288,8 +320,15 @@ function App() {
     updateCart(next);
     if (readStoredUser()) {
       const nextQuantity = next.find((line) => line.product.id === productId)?.quantity;
-      if (nextQuantity) void setCartItem(productId, nextQuantity).catch(() => undefined);
-      else void removeCartItem(productId).catch(() => undefined);
+      if (nextQuantity) {
+        void setCartItem(productId, nextQuantity).catch(() => {
+          setCartSyncMessage("Your basket is saved on this device, but account sync failed. Please try again before checkout.");
+        });
+      } else {
+        void removeCartItem(productId).catch(() => {
+          setCartSyncMessage("Your basket is saved on this device, but account sync failed. Please try again before checkout.");
+        });
+      }
     }
   }
 
@@ -865,6 +904,7 @@ function App() {
               <div className="empty-cart"><ShoppingBag size={34} /><h3>Your basket is waiting.</h3><p>Pick something fresh for dinner.</p><button className="primary-button" onClick={() => { setCartOpen(false); document.getElementById("shop")?.scrollIntoView({ behavior: "smooth" }); }}>Explore fresh cuts <ArrowRight size={16} /></button></div>
             ) : (
               <>
+                {cartSyncMessage && <p className="portal-error" role="alert">{cartSyncMessage}</p>}
                 <div className="cart-lines">
                   {cart.map(({ product, quantity }) => (
                     <div className="cart-line" key={product.id}>

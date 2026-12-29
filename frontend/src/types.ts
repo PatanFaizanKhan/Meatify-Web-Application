@@ -163,6 +163,13 @@ export interface AdminDashboard {
   cancelled_orders: number;
 }
 
+export interface AdminSalesReportDay {
+  date: string;
+  total_orders: number;
+  paid_orders: number;
+  revenue_paise: number;
+}
+
 export interface AdminPincode {
   pincode: string;
   area: string;
@@ -172,6 +179,29 @@ export interface AdminPincode {
   delivery_fee_paise: number;
   free_delivery_threshold_paise: number | null;
   estimated_delivery_minutes: number | null;
+}
+
+export interface AdminCoupon {
+  id: number;
+  code: string;
+  description: string;
+  discount_type: "percentage" | "fixed";
+  discount_value: number;
+  max_discount_paise: number | null;
+  minimum_order_paise: number;
+  starts_at: string | null;
+  expires_at: string | null;
+  usage_limit: number | null;
+  usage_count: number;
+  is_active: boolean;
+  created_at: string;
+}
+
+export interface CouponApplication {
+  code: string;
+  description: string;
+  subtotal_paise: number;
+  discount_paise: number;
 }
 
 export interface InventoryRecord {

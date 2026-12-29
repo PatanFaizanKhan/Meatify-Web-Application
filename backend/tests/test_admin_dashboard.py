@@ -109,3 +109,11 @@ def test_admin_dashboard_reports_paid_revenue_and_order_counts(client, admin_hea
     assert data["today_revenue_paise"] == 90700
     assert data["pending_orders"] == 2
     assert data["completed_orders"] == 1
+
+    report = client.get("/api/v1/admin/reports/sales?days=7", headers=admin_headers)
+    assert report.status_code == 200
+    assert len(report.json()) == 7
+    assert report.json()[-1]["total_orders"] == 3
+    assert report.json()[-1]["paid_orders"] == 2
+    assert report.json()[-1]["revenue_paise"] == 90700
+    assert client.get("/api/v1/admin/reports/sales?days=6", headers=admin_headers).status_code == 422

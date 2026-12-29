@@ -7,6 +7,7 @@ import type { CartLine } from "./cart";
 
 const mocks = vi.hoisted(() => ({
   createAddress: vi.fn(),
+  applyCheckoutCoupon: vi.fn(),
   checkServiceability: vi.fn(),
   fetchAddresses: vi.fn(),
   loginCustomer: vi.fn(),
@@ -199,6 +200,47 @@ describe("checkout panel", () => {
       { address_id: 17, pincode: "560038" },
       expect.any(String),
     );
+  });
+
+  it("applies a server-validated coupon and sends it with the COD order", async () => {
+    sessionStorage.setItem("meatify-access-token", "test-token");
+    sessionStorage.setItem("meatify-user", JSON.stringify(session.user));
+    mocks.setCartItem.mockResolvedValue(undefined);
+    mocks.fetchAddresses.mockResolvedValue([address]);
+    mocks.checkServiceability.mockResolvedValue({
+      pincode: "560038",
+      serviceable: true,
+      delivery_fee_paise: 2500,
+      minimum_order_paise: 0,
+      free_delivery_threshold_paise: null,
+      estimated_delivery_minutes: 90,
+      area: "Indiranagar",
+    });
+    mocks.applyCheckoutCoupon.mockResolvedValue({
+      code: "SAVE10",
+      description: "Ten percent off",
+      subtotal_paise: 57800,
+      discount_paise: 4000,
+    });
+    mocks.placeCashOrder.mockResolvedValue(order);
+
+    renderCheckoutPanel({ cart, onBack: vi.fn(), onOrdered: vi.fn() });
+    await screen.findByLabelText("Saved address");
+    fireEvent.change(screen.getByRole("textbox", { name: "Coupon code" }), { target: { value: "save10" } });
+    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+
+    expect(await screen.findByRole("status")).toHaveTextContent("SAVE10 applied — save ₹40.00");
+    expect(mocks.setCartItem).toHaveBeenCalledWith(1, 2);
+    expect(mocks.applyCheckoutCoupon).toHaveBeenCalledWith("SAVE10");
+    fireEvent.click(screen.getByRole("button", { name: "Place cash-on-delivery order" }));
+
+    await waitFor(() => {
+      expect(mocks.placeCashOrder).toHaveBeenCalledWith(
+        { address_id: 17, pincode: "560038" },
+        expect.any(String),
+        "SAVE10",
+      );
+    });
   });
 
   it("syncs a persisted basket for an already-authenticated customer before checkout", async () => {

@@ -31,7 +31,7 @@ export default function CustomerPasswordResetPage() {
         new_password: password,
       });
       saveSession(session);
-      navigate("/account", { replace: true });
+      navigate(session.user.role === "admin" ? "/admin" : "/account", { replace: true });
     } catch (error) {
       setMessage(
         isAxiosError<{ detail?: string }>(error) && error.response?.data.detail

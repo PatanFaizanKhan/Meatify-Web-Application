@@ -21,13 +21,13 @@ The architecture review, SQLite migration phase, serviceability/checkout backend
 
 - The API starts with SQLite locally and accepts a PostgreSQL connection URL.
 - Product/category responses and serviceability are backed by SQLAlchemy records.
-- Catalog filtering, storefront loading/error states, and persistent browser cart are implemented.
+- Catalog filtering, storefront loading/error states, and persistent guest/authenticated browser carts are implemented. Guest baskets merge with the account basket at sign-in and are preserved locally if syncing fails.
 - Cart quotes recalculate with the basket subtotal and selected PIN; checkout previews the selected address quote and blocks unavailable PINs or orders below the service-area minimum.
 - Checkout syncs the authenticated basket and recalculates totals, delivery charges and available stock on the server.
 - Payment verification now checks provider capture details; signed webhooks are replay-safe and recorded. Customer-facing Razorpay checkout, refunds and provider test-mode verification remain incomplete.
 - The storefront currently places cash-on-delivery orders; the online payment UI and provider lifecycle are not verified.
 - Customer order history, status timeline, delivery estimate and COD cancellation are now available at `/account`.
-- Initial protected operations and delivery portals are available at `/admin` and `/delivery`; product/offer/reporting administration and delivery history are still incomplete.
+- Initial protected operations and delivery portals are available at `/admin` and `/delivery`; coupon/offer management, reporting and delivery history are still incomplete.
 
 ## Current delivery gate
 

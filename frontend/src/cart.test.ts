@@ -44,6 +44,15 @@ describe("browser cart", () => {
     expect(readCart()).toEqual(lines);
   });
 
+  it("persists a guest basket without an access token", () => {
+    sessionStorage.removeItem("meatify-access-token");
+
+    saveCart(lines);
+
+    expect(readCart()).toEqual(lines);
+    expect(localStorage.getItem("meatify-guest-cart-v1")).not.toBeNull();
+  });
+
   it("recovers safely from malformed local storage", () => {
     localStorage.setItem("meatify-cart-v1", "{");
     expect(readCart()).toEqual([]);

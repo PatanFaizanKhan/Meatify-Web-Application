@@ -206,6 +206,13 @@ footer>p{font-size:13px;line-height:1.65;color:#d0d5c9;margin:0}
 .checkout-panel .checkout-button{margin-top:4px}
 .checkout-error{font-size:13px;color:#a1493f;margin:0}
 .checkout-payment-note{font-size:12px;color:#777a70;line-height:1.5;margin:2px 0}
+.checkout-coupon{margin:14px 0;padding:14px;background:#f8f7f1;border:1px solid #e8e5db}
+.checkout-coupon form{display:grid;gap:8px}
+.checkout-coupon-entry{display:flex;gap:8px}
+.checkout-coupon-entry input{flex:1;min-width:0}
+.checkout-coupon-entry button{flex:0 0 auto}
+.checkout-coupon p{margin:0;color:#354331;font-size:13px}
+.checkout-coupon .checkout-error{color:#a1493f}
 .checkout-text-button{display:block;width:100%;border:0;background:transparent;color:var(--brand);font-size:13px;padding:14px 0 5px}
 .checkout-success{display:flex;flex-direction:column;justify-content:center;align-items:flex-start}
 .checkout-success .primary-button{margin-top:10px}

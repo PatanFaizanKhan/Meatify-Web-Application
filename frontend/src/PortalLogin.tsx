@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { isAxiosError } from "axios";
-import { changeCustomerPassword, loginCustomer } from "./api";
+import { changeCustomerPassword, loginCustomer, requestCustomerPasswordReset } from "./api";
 import { Eye, EyeOff } from "lucide-react";
 import { saveSession } from "./session";
 import type { User } from "./types";
@@ -22,6 +22,8 @@ export default function PortalLogin({ title, allowedRoles, onAuthenticated }: Pr
   const [showPassword, setShowPassword] = useState(false);
   const [showNewPassword, setShowNewPassword] = useState(false);
   const [forgotPassword, setForgotPassword] = useState(false);
+  const [resetMessage, setResetMessage] = useState("");
+  const [resetError, setResetError] = useState("");
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -77,6 +79,25 @@ export default function PortalLogin({ title, allowedRoles, onAuthenticated }: Pr
     }
   }
 
+  async function submitPasswordResetRequest(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setBusy(true);
+    setResetMessage("");
+    setResetError("");
+    try {
+      const result = await requestCustomerPasswordReset(email);
+      setResetMessage(result.message);
+    } catch (error) {
+      setResetError(
+        isAxiosError<{ detail?: string }>(error) && error.response?.data.detail
+          ? error.response.data.detail
+          : "Password reset could not be requested. Check your connection and try again.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <section className="portal-login">
       <span className="eyebrow">MEATIFY SECURE ACCESS</span>
@@ -102,10 +123,16 @@ export default function PortalLogin({ title, allowedRoles, onAuthenticated }: Pr
       ) : (
         <>
         {forgotPassword ? (
-          <section className="portal-empty" role="status">
+          <section className="portal-empty">
             <h2>Password reset</h2>
-            <p>Contact your MEATIFY administrator to reset or activate your account. Password reset links are not sent by the storefront.</p>
-            <button type="button" className="outline-button" onClick={() => setForgotPassword(false)}>Back to sign in</button>
+            <p>Enter your account email and we’ll send a one-time password reset link.</p>
+            <form onSubmit={submitPasswordResetRequest}>
+              <label>Email<input type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} required /></label>
+              {resetMessage && <p className="portal-success" role="status">{resetMessage}</p>}
+              {resetError && <p className="portal-error" role="alert">{resetError}</p>}
+              <button className="primary-button" disabled={busy}>{busy ? "Sending..." : "Send reset link"}</button>
+            </form>
+            <button type="button" className="outline-button" onClick={() => { setForgotPassword(false); setResetMessage(""); setResetError(""); }}>Back to sign in</button>
           </section>
         ) : (
         <form onSubmit={submit}>

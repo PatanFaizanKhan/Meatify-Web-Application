@@ -57,6 +57,46 @@ def test_non_admin_cannot_list_or_create_team_accounts(client):
     assert response.status_code == 403
 
 
+def test_staff_and_delivery_cannot_access_admin_apis(client, admin_headers):
+    for role in ("staff", "delivery"):
+        email = f"restricted-{role}@example.com"
+        created = client.post(
+            "/api/v1/admin/staff",
+            headers=admin_headers,
+            json={
+                "email": email,
+                "full_name": f"Restricted {role.title()}",
+                "password": "SecureTemporaryPass9!",
+                "role": role,
+            },
+        )
+        assert created.status_code == 201
+
+        login = client.post(
+            "/api/v1/auth/login",
+            json={"email": email, "password": "SecureTemporaryPass9!"},
+        )
+        temporary_headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
+        changed = client.post(
+            "/api/v1/auth/password/change",
+            headers=temporary_headers,
+            json={
+                "current_password": "SecureTemporaryPass9!",
+                "new_password": "NewStaffSecurePass10!",
+            },
+        )
+        non_admin_headers = {"Authorization": f"Bearer {changed.json()['access_token']}"}
+
+        for path in (
+            "/api/v1/admin/dashboard",
+            "/api/v1/admin/orders",
+            "/api/v1/admin/customers",
+            "/api/v1/admin/staff",
+            "/api/v1/admin/reports/sales",
+        ):
+            assert client.get(path, headers=non_admin_headers).status_code == 403
+
+
 def test_temporary_staff_password_requires_change_before_portal_access(client, admin_headers):
     created = client.post(
         "/api/v1/admin/staff",

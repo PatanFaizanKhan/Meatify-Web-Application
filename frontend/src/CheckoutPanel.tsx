@@ -2,12 +2,13 @@ import { useEffect, useState } from "react";
 import { isAxiosError } from "axios";
 import DeliveryQuote from "./DeliveryQuote";
 import {
+  applyCheckoutCoupon,
   createAddress,
   fetchAddresses,
   placeCashOrder,
   setCartItem,
 } from "./api";
-import type { Address, AddressWrite, AuthSession, User } from "./types";
+import type { Address, AddressWrite, AuthSession, CouponApplication, User } from "./types";
 import { cartSubtotalPaise, type CartLine } from "./cart";
 import { useDeliveryQuote } from "./useDeliveryQuote";
 import CustomerSignIn from "./CustomerSignIn";
@@ -44,6 +45,10 @@ export default function CheckoutPanel({ cart, onBack, onOrdered }: Props) {
   const [addingAddress, setAddingAddress] = useState(false);
   const [address, setAddress] = useState<AddressWrite>(initialAddress);
   const [message, setMessage] = useState("");
+  const [couponCode, setCouponCode] = useState("");
+  const [appliedCoupon, setAppliedCoupon] = useState<CouponApplication | null>(null);
+  const [couponBusy, setCouponBusy] = useState(false);
+  const [couponError, setCouponError] = useState("");
   const [busy, setBusy] = useState(false);
   const [orderNumber, setOrderNumber] = useState("");
   const [checkoutIdempotencyKey, setCheckoutIdempotencyKey] = useState<string | null>(null);
@@ -87,6 +92,26 @@ export default function CheckoutPanel({ cart, onBack, onOrdered }: Props) {
     saveAuthenticatedSession(session);
   }
 
+  async function submitCoupon(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!user || !couponCode.trim()) return;
+    setCouponBusy(true);
+    setCouponError("");
+    try {
+      for (const item of cart) {
+        await setCartItem(item.product.id, item.quantity);
+      }
+      const result = await applyCheckoutCoupon(couponCode.trim());
+      setAppliedCoupon(result);
+      setCouponCode(result.code);
+    } catch (error) {
+      setAppliedCoupon(null);
+      setCouponError(errorMessage(error));
+    } finally {
+      setCouponBusy(false);
+    }
+  }
+
   async function submitOrder(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!user) return;
@@ -112,10 +137,13 @@ export default function CheckoutPanel({ cart, onBack, onOrdered }: Props) {
       }
       const requestKey = checkoutIdempotencyKey || crypto.randomUUID();
       if (!checkoutIdempotencyKey) setCheckoutIdempotencyKey(requestKey);
-      const order = await placeCashOrder(
-        { address_id: addressId, pincode },
-        requestKey,
-      );
+      const order = appliedCoupon
+        ? await placeCashOrder(
+            { address_id: addressId, pincode },
+            requestKey,
+            appliedCoupon.code,
+          )
+        : await placeCashOrder({ address_id: addressId, pincode }, requestKey);
       setOrderNumber(order.order_number);
       setCheckoutIdempotencyKey(null);
       onOrdered();
@@ -152,6 +180,43 @@ export default function CheckoutPanel({ cart, onBack, onOrdered }: Props) {
             <p>Signed in as {user.email}</p>
           </div>
           <DeliveryQuote pincode={deliveryPincode} subtotalPaise={subtotal} />
+          <section className="checkout-coupon" aria-label="Coupon code">
+            {appliedCoupon ? (
+              <div>
+                <p role="status">
+                  {appliedCoupon.code} applied — save ₹{(appliedCoupon.discount_paise / 100).toFixed(2)}
+                </p>
+                <button
+                  className="checkout-text-button"
+                  type="button"
+                  onClick={() => {
+                    setAppliedCoupon(null);
+                    setCouponCode("");
+                    setCouponError("");
+                  }}
+                >
+                  Remove coupon
+                </button>
+              </div>
+            ) : (
+              <form onSubmit={submitCoupon}>
+                <label htmlFor="checkout-coupon-code">Coupon code</label>
+                <div className="checkout-coupon-entry">
+                  <input
+                    id="checkout-coupon-code"
+                    value={couponCode}
+                    onChange={(event) => setCouponCode(event.target.value.toUpperCase())}
+                    maxLength={40}
+                    autoComplete="off"
+                  />
+                  <button className="outline-button" disabled={couponBusy || !couponCode.trim() || cart.length === 0}>
+                    {couponBusy ? "Checking..." : "Apply"}
+                  </button>
+                </div>
+                {couponError && <p className="checkout-error" role="alert">{couponError}</p>}
+              </form>
+            )}
+          </section>
           {addresses.length > 0 && (
             <label>Saved address
               <select

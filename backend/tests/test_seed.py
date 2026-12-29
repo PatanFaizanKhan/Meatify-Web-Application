@@ -4,6 +4,7 @@ from sqlalchemy.pool import StaticPool
 
 from app.database import Base
 from app.models import Category, Product, ProductImage, Subcategory, User
+from app.security import verify_password
 import app.seed as seed_module
 
 
@@ -213,6 +214,8 @@ def test_seed_bootstraps_staff_accounts_idempotently_without_resetting_password(
             admin_hash = admin.password_hash
             assert admin.role == "admin"
             assert admin.must_change_password is True
+            assert admin_hash != "SecureTemporaryPass9!"
+            assert verify_password("SecureTemporaryPass9!", admin_hash)
             assert partner.role == "delivery"
             assert partner.must_change_password is True
 

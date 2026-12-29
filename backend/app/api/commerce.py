@@ -3,14 +3,14 @@ import hmac
 import json
 import secrets
 import base64
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Annotated, Literal
 from urllib.error import HTTPError, URLError
 from urllib.request import Request as UrlRequest, urlopen
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import select, update
+from sqlalchemy import or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload
 
@@ -19,6 +19,8 @@ from app.database import get_db
 from app.models import (
     Address,
     CartItem,
+    Coupon,
+    CouponRedemption,
     Delivery,
     Inventory,
     InventoryTransaction,
@@ -66,12 +68,24 @@ class CheckoutRequest(BaseModel):
     payment_method: Literal["cod", "razorpay"]
     delivery_slot: str = Field(default="Next available", min_length=1, max_length=80)
     notes: str = Field(default="", max_length=500)
+    coupon_code: str | None = Field(default=None, min_length=2, max_length=40)
     idempotency_key: str | None = Field(
         default=None,
         min_length=16,
         max_length=64,
         pattern=r"^[A-Za-z0-9._:-]+$",
     )
+
+
+class CouponApplyRequest(BaseModel):
+    code: str = Field(min_length=2, max_length=40)
+
+
+class CouponApplyRead(BaseModel):
+    code: str
+    description: str
+    subtotal_paise: int
+    discount_paise: int
 
 
 class OrderItemRead(BaseModel):
@@ -153,6 +167,43 @@ def _cart_response(db: Session, user_id: int) -> CartRead:
     return CartRead(items=items, subtotal_paise=sum(item.line_total_paise for item in items))
 
 
+def _coupon_time(value: datetime) -> datetime:
+    return value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value.astimezone(timezone.utc)
+
+
+def _validated_coupon(
+    db: Session,
+    code: str,
+    subtotal_paise: int,
+    now: datetime | None = None,
+) -> tuple[Coupon, int]:
+    normalized_code = code.strip().upper()
+    coupon = db.scalar(
+        select(Coupon).where(Coupon.code == normalized_code).with_for_update()
+    )
+    current_time = now or datetime.now(timezone.utc)
+    if coupon is None or not coupon.is_active:
+        raise HTTPException(status_code=422, detail="This coupon is invalid or unavailable")
+    if coupon.starts_at is not None and _coupon_time(coupon.starts_at) > current_time:
+        raise HTTPException(status_code=422, detail="This coupon is not active yet")
+    if coupon.expires_at is not None and _coupon_time(coupon.expires_at) <= current_time:
+        raise HTTPException(status_code=422, detail="This coupon has expired")
+    if coupon.usage_limit is not None and coupon.usage_count >= coupon.usage_limit:
+        raise HTTPException(status_code=409, detail="This coupon has reached its usage limit")
+    if subtotal_paise < coupon.minimum_order_paise:
+        raise HTTPException(
+            status_code=422,
+            detail=f"This coupon requires a minimum order of {coupon.minimum_order_paise} paise",
+        )
+    if coupon.discount_type == "percentage":
+        discount_paise = subtotal_paise * coupon.discount_value // 100
+        if coupon.max_discount_paise is not None:
+            discount_paise = min(discount_paise, coupon.max_discount_paise)
+    else:
+        discount_paise = coupon.discount_value
+    return coupon, min(discount_paise, subtotal_paise)
+
+
 @router.get("/cart", response_model=CartRead)
 def get_cart(
     user: Annotated[User, Depends(get_current_user)],
@@ -191,6 +242,33 @@ def delete_cart_item(
         db.delete(row)
         db.commit()
     return _cart_response(db, user.id)
+
+
+@router.post("/checkout/coupon", response_model=CouponApplyRead)
+def apply_checkout_coupon(
+    payload: CouponApplyRequest,
+    user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[Session, Depends(get_db)],
+) -> CouponApplyRead:
+    if user.role != "customer":
+        raise HTTPException(status_code=403, detail="Only customer accounts can apply coupons")
+    cart_rows = db.scalars(
+        select(CartItem)
+        .options(joinedload(CartItem.product))
+        .where(CartItem.user_id == user.id)
+    ).unique().all()
+    if not cart_rows:
+        raise HTTPException(status_code=422, detail="Your cart is empty")
+    if any(not row.product.is_active for row in cart_rows):
+        raise HTTPException(status_code=409, detail="A product in your cart is no longer available")
+    subtotal = sum(row.product.price_paise * row.quantity for row in cart_rows)
+    coupon, discount_paise = _validated_coupon(db, payload.code, subtotal)
+    return CouponApplyRead(
+        code=coupon.code,
+        description=coupon.description,
+        subtotal_paise=subtotal,
+        discount_paise=discount_paise,
+    )
 
 
 def _razorpay_credentials() -> tuple[str, str]:
@@ -315,7 +393,11 @@ def checkout(
 
     subtotal = sum(row.product.price_paise * row.quantity for row in cart_rows)
     delivery_fee = calculate_delivery_fee_paise(service_area, subtotal)
-    total = subtotal + delivery_fee
+    coupon = None
+    discount_paise = 0
+    if payload.coupon_code:
+        coupon, discount_paise = _validated_coupon(db, payload.coupon_code, subtotal)
+    total = subtotal + delivery_fee - discount_paise
     order_number = f"MF{secrets.token_hex(6).upper()}"
     order = Order(
         order_number=order_number,
@@ -335,7 +417,8 @@ def checkout(
         payment_status="pending",
         subtotal_paise=subtotal,
         delivery_fee_paise=delivery_fee,
-        discount_paise=0,
+        coupon_id=coupon.id if coupon is not None else None,
+        discount_paise=discount_paise,
         total_paise=total,
         delivery_slot=payload.delivery_slot,
         notes=payload.notes,
@@ -374,6 +457,28 @@ def checkout(
     db.add(Delivery(order_id=order.id, status="unassigned"))
     for row in cart_rows:
         db.delete(row)
+
+    if coupon is not None:
+        redemption_time = datetime.now(timezone.utc)
+        coupon_claim = db.execute(
+            update(Coupon)
+            .where(
+                Coupon.id == coupon.id,
+                Coupon.is_active.is_(True),
+                or_(Coupon.usage_limit.is_(None), Coupon.usage_count < Coupon.usage_limit),
+                or_(Coupon.starts_at.is_(None), Coupon.starts_at <= redemption_time),
+                or_(Coupon.expires_at.is_(None), Coupon.expires_at > redemption_time),
+            )
+            .values(usage_count=Coupon.usage_count + 1)
+        )
+        if coupon_claim.rowcount != 1:
+            raise HTTPException(status_code=409, detail="This coupon is no longer available")
+        db.add(CouponRedemption(
+            coupon_id=coupon.id,
+            user_id=user.id,
+            order_id=order.id,
+            discount_paise=discount_paise,
+        ))
 
     payment_order_id = None
     if razorpay_credentials is not None:

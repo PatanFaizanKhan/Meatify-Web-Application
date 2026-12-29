@@ -5,15 +5,12 @@ export interface CartLine {
   quantity: number;
 }
 
-const STORAGE_KEY = "meatify-cart-v1";
+const AUTH_STORAGE_KEY = "meatify-cart-v1";
+const GUEST_STORAGE_KEY = "meatify-guest-cart-v1";
 
-export function readCart(): CartLine[] {
-  if (!sessionStorage.getItem("meatify-access-token")) {
-    localStorage.removeItem(STORAGE_KEY);
-    return [];
-  }
+function readStoredCart(storageKey: string): CartLine[] {
   try {
-    const saved: unknown = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
+    const saved: unknown = JSON.parse(localStorage.getItem(storageKey) || "[]");
     if (!Array.isArray(saved)) return [];
     return saved.filter(
       (line): line is CartLine =>
@@ -29,12 +26,26 @@ export function readCart(): CartLine[] {
   }
 }
 
+export function readCart(): CartLine[] {
+  const storageKey = sessionStorage.getItem("meatify-access-token")
+    ? AUTH_STORAGE_KEY
+    : GUEST_STORAGE_KEY;
+  return readStoredCart(storageKey);
+}
+
+export function readGuestCart(): CartLine[] {
+  return readStoredCart(GUEST_STORAGE_KEY);
+}
+
 export function saveCart(lines: CartLine[]): void {
-  if (!sessionStorage.getItem("meatify-access-token")) {
-    localStorage.removeItem(STORAGE_KEY);
-    return;
-  }
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(lines));
+  const storageKey = sessionStorage.getItem("meatify-access-token")
+    ? AUTH_STORAGE_KEY
+    : GUEST_STORAGE_KEY;
+  localStorage.setItem(storageKey, JSON.stringify(lines));
+}
+
+export function clearGuestCart(): void {
+  localStorage.removeItem(GUEST_STORAGE_KEY);
 }
 
 export function cartCount(lines: CartLine[]): number {

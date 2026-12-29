@@ -30,15 +30,18 @@ Accepts a six-digit PIN code. Optional `subtotal_paise` (non-negative, default `
 
 - `POST /api/v1/auth/register` creates a customer account from a name, email and password, and returns a bearer token.
 - `POST /api/v1/auth/login` authenticates with email and password and returns a bearer token.
-- `POST /api/v1/auth/password/reset/request` accepts an email and returns a generic `202` response. For an active customer, the backend sends a single-use reset link that expires after 30 minutes. SMTP must be configured; delivery failures are logged without disclosing whether the email belongs to an account.
-- `POST /api/v1/auth/password/reset/confirm` accepts `token` and `new_password`, updates the customer's password, consumes the token, revokes prior access tokens, and returns a new bearer token.
+- `POST /api/v1/auth/password/reset/request` accepts an email and returns a generic `202` response. For an active customer or Admin, the backend sends a single-use reset link that expires after 30 minutes. SMTP must be configured; delivery failures are logged without disclosing whether the email belongs to an account.
+- `POST /api/v1/auth/password/reset/confirm` accepts `token` and `new_password`, updates the eligible account password, consumes the token, revokes prior access tokens, and returns a new bearer token.
 - `POST /api/v1/auth/password/change` changes the authenticated account password and revokes existing access tokens.
 - `GET /api/v1/auth/me` returns the authenticated profile.
+- `PATCH /api/v1/auth/me` updates an authenticated customer's display name; account email is not editable through this endpoint.
 - `GET` and `POST /api/v1/auth/addresses` list and create the current customer's addresses; `DELETE /api/v1/auth/addresses/{address_id}` removes an owned address.
 
 Customer accounts use email/password. A phone number is collected as delivery contact information on the address, not as a login credential. Admin and delivery portal authentication also remains email/password.
 
 Send authenticated requests with `Authorization: Bearer <access_token>`.
+
+- `PATCH /api/v1/auth/addresses/{address_id}` replaces an address owned by the current account; another customer's address returns 404.
 
 ## Cart and checkout
 
@@ -53,9 +56,10 @@ Send authenticated requests with `Authorization: Bearer <access_token>`.
 
 ## Operations
 
-Admin and staff routes are under `/api/v1/admin`; delivery-partner routes are under `/api/v1/delivery`. These endpoints require role-appropriate bearer authentication. See the interactive OpenAPI specification for request and response schemas.
+Admin routes are under `/api/v1/admin`; delivery-partner routes are under `/api/v1/delivery`. Every Admin endpoint requires an active `admin` role bearer token; staff, delivery, and customer tokens are rejected. See the interactive OpenAPI specification for request and response schemas.
 
-- `GET /api/v1/admin/products` lists active and inactive SKUs (admins and staff).
+- `GET /api/v1/admin/products` lists active and inactive SKUs (admins only).
+- `GET /api/v1/admin/reports/sales?days=30` returns daily order counts, paid-order counts, and paid revenue in Asia/Kolkata time. `days` is optional and limited to 7–365.
 - `POST /api/v1/admin/products` and `PATCH /api/v1/admin/products/{product_id}` create or update an SKU (admin-only), including category, subcategory, variation group, unit/package, price in paise, primary image URL, display order and enabled state. An enabled SKU requires a positive configured price.
 - `GET /api/v1/admin/categories` and `GET /api/v1/admin/subcategories` list category and subcategory records, including inactive records. Subcategories can be filtered with `category_id`.
 - `GET /api/v1/admin/products/{product_id}/images` lists the SKU gallery.
@@ -70,8 +74,8 @@ Category and subcategory upload URLs are served under `/media/categories/...` an
 
 Delivery-area administration:
 
-- `GET /api/v1/admin/pincodes` is available to admins and staff. Optional `q` searches PIN code, area and city; `is_serviceable` filters active/inactive areas; `limit` (1–100, default 50) and `offset` paginate results.
+- `GET /api/v1/admin/pincodes` is available to admins only. Optional `q` searches PIN code, area and city; `is_serviceable` filters active/inactive areas; `limit` (1–100, default 50) and `offset` paginate results.
 - `PUT /api/v1/admin/pincodes/{pincode}` is admin-only and creates or fully updates a delivery area, including city/state, serviceability, delivery fee, minimum order, free-delivery threshold and estimated delivery time. The path PIN must match the request body.
 - `DELETE /api/v1/admin/pincodes/{pincode}` is admin-only. Areas with order history cannot be deleted; deactivate them instead.
 
-The backend exposes these endpoints. PostgreSQL integration, payment lifecycle validation and complete admin/delivery user interfaces remain outstanding.
+The backend exposes these endpoints, and protected Admin and Delivery portals are available in the storefront. PostgreSQL integration, customer-facing online payments, refunds/reconciliation, and production-grade security/operational verification remain outstanding.

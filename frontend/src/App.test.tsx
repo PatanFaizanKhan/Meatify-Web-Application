@@ -5,9 +5,12 @@ import { BrowserRouter } from "react-router-dom";
 import App from "./App";
 import {
   checkServiceability,
+  fetchAddresses,
   fetchCategories,
+  fetchCart,
   fetchProducts,
   fetchSubcategories,
+  loginCustomer,
   searchServiceAreas,
 } from "./api";
 import { clearSession, saveSession } from "./session";
@@ -44,6 +47,7 @@ const product: Product = {
 };
 
 vi.mock("./api", () => ({
+  fetchAddresses: vi.fn(async () => []),
   fetchCart: vi.fn(async () => []),
   fetchCategories: vi.fn(async () => [chicken]),
   fetchProductDetail: vi.fn(async () => ({ ...product, variations: [product] })),
@@ -62,6 +66,17 @@ vi.mock("./api", () => ({
   fetchProducts: vi.fn(async ({ q = "" }: { q?: string }) => ({
     items: product.name.toLowerCase().includes(q.toLowerCase()) ? [product] : [],
     total: product.name.toLowerCase().includes(q.toLowerCase()) ? 1 : 0,
+  })),
+  loginCustomer: vi.fn(async () => ({
+    access_token: "signed-in-token",
+    token_type: "bearer",
+    user: {
+      id: 1,
+      email: "customer@example.com",
+      full_name: "Test Customer",
+      phone: null,
+      role: "customer",
+    },
   })),
   checkServiceability: vi.fn(),
   searchServiceAreas: vi.fn(async () => [
@@ -134,6 +149,7 @@ describe("customer storefront", () => {
         role: "customer",
       },
     });
+    vi.mocked(fetchCart).mockResolvedValue([]);
     vi.mocked(fetchCategories).mockResolvedValue([chicken]);
     vi.mocked(fetchSubcategories).mockResolvedValue([{
       id: 1,
@@ -171,16 +187,37 @@ describe("customer storefront", () => {
     expect(await screen.findByText("No cuts found")).toBeInTheDocument();
   });
 
-  it("requires login before adding or retaining cart items", async () => {
+  it("keeps a guest basket and preserves it when signing in at checkout", async () => {
     clearSession();
-    localStorage.setItem("meatify-cart-v1", JSON.stringify([{ product, quantity: 3 }]));
     renderApp();
 
     await screen.findByText("Chicken Curry Cut");
     fireEvent.click(screen.getByRole("button", { name: "Add Chicken Curry Cut to basket" }));
 
+    expect(await screen.findByRole("dialog", { name: /My basket \(1\)/ })).toBeInTheDocument();
+    expect(JSON.parse(localStorage.getItem("meatify-guest-cart-v1") || "[]")).toHaveLength(1);
+
+    fireEvent.click(screen.getByRole("button", { name: "Checkout" }));
     expect(await screen.findByRole("heading", { name: "Sign in to MEATIFY" })).toBeInTheDocument();
-    expect(localStorage.getItem("meatify-cart-v1")).toBeNull();
+    vi.mocked(fetchCart).mockResolvedValue([
+      { product_id: product.id, slug: product.slug, quantity: 2 },
+    ]);
+    fireEvent.change(screen.getByLabelText("Email"), { target: { value: "customer@example.com" } });
+    fireEvent.change(screen.getByLabelText("Password"), { target: { value: "Correct1!" } });
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+
+    expect(await screen.findByText("Delivery details")).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Open cart, 3 items" })).toBeInTheDocument();
+      expect(JSON.parse(localStorage.getItem("meatify-cart-v1") || "[]")[0].quantity).toBe(3);
+      expect(localStorage.getItem("meatify-guest-cart-v1")).toBeNull();
+    });
+    expect(fetchAddresses).toHaveBeenCalled();
+    expect(fetchCart).toHaveBeenCalled();
+    expect(loginCustomer).toHaveBeenCalledWith({
+      email: "customer@example.com",
+      password: "Correct1!",
+    });
   });
 
   it("opens the database-backed Chicken Liver subcategory and adds its product to the basket", async () => {

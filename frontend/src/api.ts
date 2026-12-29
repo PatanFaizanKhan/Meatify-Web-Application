@@ -3,9 +3,12 @@ import type {
   Address,
   AddressWrite,
   AdminDashboard,
+  AdminSalesReportDay,
+  AdminCoupon,
   AdminPincode,
   AuthSession,
   Category,
+  CouponApplication,
   CustomerRecord,
   DeliveryAssignment,
   InventoryRecord,
@@ -77,6 +80,19 @@ export interface SubcategoryWrite {
   image_url: string;
   image_alt: string;
   sort_order: number;
+  is_active: boolean;
+}
+
+export interface AdminCouponWrite {
+  code: string;
+  description: string;
+  discount_type: "percentage" | "fixed";
+  discount_value: number;
+  max_discount_paise: number | null;
+  minimum_order_paise: number;
+  starts_at: string | null;
+  expires_at: string | null;
+  usage_limit: number | null;
   is_active: boolean;
 }
 
@@ -283,13 +299,19 @@ export async function fetchCart(): Promise<Array<{ product_id: number; slug: str
 export async function placeCashOrder(payload: {
   address_id: number;
   pincode: string;
-}, idempotencyKey: string): Promise<Order> {
+}, idempotencyKey: string, couponCode?: string): Promise<Order> {
   const { data } = await api.post<{ order: Order }>("/api/v1/checkout", {
     ...payload,
     payment_method: "cod",
     idempotency_key: idempotencyKey,
+    coupon_code: couponCode,
   });
   return data.order;
+}
+
+export async function applyCheckoutCoupon(code: string): Promise<CouponApplication> {
+  const { data } = await api.post<CouponApplication>("/api/v1/checkout/coupon", { code });
+  return data;
 }
 
 export async function fetchOrders(): Promise<Order[]> {
@@ -309,6 +331,13 @@ export async function cancelOrder(orderId: number): Promise<Order> {
 
 export async function fetchAdminDashboard(): Promise<AdminDashboard> {
   const { data } = await api.get<AdminDashboard>("/api/v1/admin/dashboard");
+  return data;
+}
+
+export async function fetchAdminSalesReport(days = 30): Promise<AdminSalesReportDay[]> {
+  const { data } = await api.get<AdminSalesReportDay[]>("/api/v1/admin/reports/sales", {
+    params: { days },
+  });
   return data;
 }
 
@@ -344,6 +373,25 @@ export async function saveAdminPincode(payload: AdminPincode): Promise<AdminPinc
 
 export async function deleteAdminPincode(pincode: string): Promise<void> {
   await api.delete(`/api/v1/admin/pincodes/${pincode}`);
+}
+
+export async function fetchAdminCoupons(): Promise<AdminCoupon[]> {
+  const { data } = await api.get<AdminCoupon[]>("/api/v1/admin/coupons");
+  return data;
+}
+
+export async function saveAdminCoupon(
+  payload: AdminCouponWrite,
+  couponId?: number,
+): Promise<AdminCoupon> {
+  const { data } = couponId
+    ? await api.patch<AdminCoupon>(`/api/v1/admin/coupons/${couponId}`, payload)
+    : await api.post<AdminCoupon>("/api/v1/admin/coupons", payload);
+  return data;
+}
+
+export async function deleteAdminCoupon(couponId: number): Promise<void> {
+  await api.delete(`/api/v1/admin/coupons/${couponId}`);
 }
 
 export async function fetchAdminInventory(): Promise<InventoryRecord[]> {

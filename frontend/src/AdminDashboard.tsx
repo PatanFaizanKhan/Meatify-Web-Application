@@ -1,12 +1,15 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import {
   adjustInventory,
   assignDelivery,
   createAdminStaff,
+  deleteAdminCoupon,
   deleteAdminPincode,
   deleteAdminProductImage,
   saveAdminCategory,
+  saveAdminCoupon,
   saveAdminSubcategory,
   fetchAdminCategories,
   fetchAdminSubcategories,
@@ -14,8 +17,10 @@ import {
   fetchAdminProducts,
   fetchAdminStaff,
   fetchAdminCustomers,
+  fetchAdminCoupons,
   fetchAdminDashboard,
   fetchAdminInventory,
+  fetchAdminSalesReport,
   fetchAdminOrders,
   fetchAdminPincodes,
   saveAdminPincode,
@@ -32,10 +37,10 @@ import {
 import PortalLogin from "./PortalLogin";
 import { categoryImageAltFor, categoryImageFor, categoryImageUrlFor } from "./categoryImages";
 import { clearSession, readStoredUser } from "./session";
-import type { AdminPincode, Category, Product, ProductWrite, Subcategory, User } from "./types";
-import type { AdminStaffWrite, CategoryWrite, SubcategoryWrite } from "./api";
+import type { AdminCoupon, AdminPincode, Category, Product, ProductWrite, Subcategory, User } from "./types";
+import type { AdminCouponWrite, AdminStaffWrite, CategoryWrite, SubcategoryWrite } from "./api";
 
-type AdminTab = "overview" | "categories" | "products" | "orders" | "areas" | "inventory" | "customers" | "team";
+type AdminTab = "overview" | "categories" | "products" | "orders" | "areas" | "coupons" | "inventory" | "customers" | "sales" | "team";
 
 const money = (paise: number) =>
   new Intl.NumberFormat("en-IN", {
@@ -54,6 +59,25 @@ const emptyArea: AdminPincode = {
   free_delivery_threshold_paise: null,
   estimated_delivery_minutes: null,
 };
+
+const emptyCoupon: AdminCouponWrite = {
+  code: "",
+  description: "",
+  discount_type: "percentage",
+  discount_value: 10,
+  max_discount_paise: null,
+  minimum_order_paise: 0,
+  starts_at: null,
+  expires_at: null,
+  usage_limit: null,
+  is_active: true,
+};
+
+const dateTimeLocalValue = (value: string | null) =>
+  value ? new Date(value).toISOString().slice(0, 16) : "";
+
+const dateTimeIsoValue = (value: string) =>
+  value ? new Date(value).toISOString() : null;
 
 const emptyProduct: ProductWrite = {
   category_id: 0,
@@ -112,9 +136,14 @@ function nextOrderStatuses(status: string, method: string, paymentStatus: string
 }
 
 export default function AdminDashboard() {
+  const navigate = useNavigate();
+  const { pathname } = useLocation();
   const [user, setUser] = useState<User | null>(readStoredUser);
   const [tab, setTab] = useState<AdminTab>("overview");
+  const [salesDays, setSalesDays] = useState(30);
   const [areaDraft, setAreaDraft] = useState<AdminPincode>(emptyArea);
+  const [couponDraft, setCouponDraft] = useState<AdminCouponWrite>(emptyCoupon);
+  const [editingCouponId, setEditingCouponId] = useState<number | null>(null);
   const [categoryDraft, setCategoryDraft] = useState<CategoryWrite>(emptyCategory);
   const [editingCategoryId, setEditingCategoryId] = useState<number | null>(null);
   const [categoryImageFile, setCategoryImageFile] = useState<File | null>(null);
@@ -130,6 +159,51 @@ export default function AdminDashboard() {
     sort_order: 0,
     set_primary: true,
   });
+  const couponChange = useMutation({
+    mutationFn: () => saveAdminCoupon(
+      {
+        ...couponDraft,
+        code: couponDraft.code.trim().toUpperCase(),
+        starts_at: couponDraft.starts_at ? dateTimeIsoValue(couponDraft.starts_at) : null,
+        expires_at: couponDraft.expires_at ? dateTimeIsoValue(couponDraft.expires_at) : null,
+      },
+      editingCouponId ?? undefined,
+    ),
+    onSuccess: () => {
+      setActionMessage("Coupon saved.");
+      setCouponDraft(emptyCoupon);
+      setEditingCouponId(null);
+      void queryClient.invalidateQueries({ queryKey: ["admin-coupons"] });
+    },
+  });
+  const couponRemove = useMutation({
+    mutationFn: deleteAdminCoupon,
+    onSuccess: () => {
+      setActionMessage("Coupon deleted.");
+      void queryClient.invalidateQueries({ queryKey: ["admin-coupons"] });
+    },
+  });
+  const editCoupon = (coupon: AdminCoupon) => {
+    setCouponDraft({
+      code: coupon.code,
+      description: coupon.description,
+      discount_type: coupon.discount_type,
+      discount_value: coupon.discount_value,
+      max_discount_paise: coupon.max_discount_paise,
+      minimum_order_paise: coupon.minimum_order_paise,
+      starts_at: dateTimeLocalValue(coupon.starts_at),
+      expires_at: dateTimeLocalValue(coupon.expires_at),
+      usage_limit: coupon.usage_limit,
+      is_active: coupon.is_active,
+    });
+    setEditingCouponId(coupon.id);
+    setTab("coupons");
+  };
+  const submitCoupon = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setActionMessage("");
+    couponChange.mutate();
+  };
   const [editingImageId, setEditingImageId] = useState<number | null>(null);
   const [uploadFile, setUploadFile] = useState<File | null>(null);
   const [deltas, setDeltas] = useState<Record<number, string>>({});
@@ -137,12 +211,24 @@ export default function AdminDashboard() {
   const [staffDraft, setStaffDraft] = useState<AdminStaffWrite>(emptyStaff);
   const [actionMessage, setActionMessage] = useState("");
   const queryClient = useQueryClient();
-  const authorized = user?.role === "admin" || user?.role === "staff";
-  const isAdmin = user?.role === "admin";
+  const authorized = user?.role === "admin";
+  const isAdmin = authorized;
+
+  useEffect(() => {
+    if (isAdmin && pathname === "/admin/login") {
+      navigate("/admin", { replace: true });
+    }
+  }, [isAdmin, navigate, pathname]);
 
   const dashboard = useQuery({ queryKey: ["admin-dashboard"], queryFn: fetchAdminDashboard, enabled: authorized, refetchInterval: authorized ? 30_000 : false });
+  const salesReport = useQuery({
+    queryKey: ["admin-sales-report", salesDays],
+    queryFn: () => fetchAdminSalesReport(salesDays),
+    enabled: isAdmin,
+  });
   const orders = useQuery({ queryKey: ["admin-orders"], queryFn: fetchAdminOrders, enabled: authorized, refetchInterval: authorized ? 30_000 : false });
   const areas = useQuery({ queryKey: ["admin-pincodes"], queryFn: fetchAdminPincodes, enabled: authorized });
+  const coupons = useQuery({ queryKey: ["admin-coupons"], queryFn: fetchAdminCoupons, enabled: isAdmin });
   const inventory = useQuery({ queryKey: ["admin-inventory"], queryFn: fetchAdminInventory, enabled: authorized });
   const customers = useQuery({ queryKey: ["admin-customers"], queryFn: fetchAdminCustomers, enabled: authorized });
   const staff = useQuery({ queryKey: ["admin-staff"], queryFn: fetchAdminStaff, enabled: isAdmin });
@@ -161,8 +247,10 @@ export default function AdminDashboard() {
 
   const refreshAdminData = () => {
     void queryClient.invalidateQueries({ queryKey: ["admin-dashboard"] });
+    void queryClient.invalidateQueries({ queryKey: ["admin-sales-report"] });
     void queryClient.invalidateQueries({ queryKey: ["admin-orders"] });
     void queryClient.invalidateQueries({ queryKey: ["admin-pincodes"] });
+    void queryClient.invalidateQueries({ queryKey: ["admin-coupons"] });
     void queryClient.invalidateQueries({ queryKey: ["admin-inventory"] });
     void queryClient.invalidateQueries({ queryKey: ["admin-customers"] });
     void queryClient.invalidateQueries({ queryKey: ["admin-staff"] });
@@ -330,8 +418,8 @@ export default function AdminDashboard() {
     return (
       <main className="portal-page">
         <PortalLogin
-          title="Operations dashboard"
-          allowedRoles={["admin", "staff"]}
+          title="Admin login"
+          allowedRoles={["admin"]}
           onAuthenticated={setUser}
         />
       </main>
@@ -353,21 +441,21 @@ export default function AdminDashboard() {
     <main className="portal-page admin-page">
       <header className="portal-heading">
         <div><span className="eyebrow">MEATIFY OPERATIONS</span><h1>Admin dashboard</h1><p>{user.full_name} · {user.role}</p></div>
-        <button className="outline-button" onClick={() => { clearSession(); setUser(null); }}>Sign out</button>
+        <button className="outline-button" onClick={() => { clearSession(); setUser(null); navigate("/admin/login", { replace: true }); }}>Sign out</button>
       </header>
       <nav className="portal-tabs" aria-label="Admin sections">
-        {(["overview", "categories", "products", "orders", "areas", "inventory", "customers", ...(isAdmin ? ["team" as const] : [])] as AdminTab[]).map((item) => (
+        {(["overview", "categories", "products", "orders", "areas", ...(isAdmin ? ["coupons" as const, "sales" as const] : []), "inventory", "customers", ...(isAdmin ? ["team" as const] : [])] as AdminTab[]).map((item) => (
           <button key={item} className={tab === item ? "active" : ""} onClick={() => { setTab(item); setActionMessage(""); }}>
-            {item === "areas" ? "Delivery areas" : item}
+            {item === "areas" ? "Delivery areas" : item === "sales" ? "Sales reports" : item}
           </button>
         ))}
       </nav>
 
       {actionMessage && <p className="portal-success" role="status">{actionMessage}</p>}
-      {(dashboard.isError || orders.isError || areas.isError || inventory.isError || customers.isError || (isAdmin && staff.isError) || products.isError || categories.isError || subcategories.isError) && (
+      {(dashboard.isError || orders.isError || areas.isError || (isAdmin && (coupons.isError || salesReport.isError)) || inventory.isError || customers.isError || (isAdmin && staff.isError) || products.isError || categories.isError || subcategories.isError) && (
         <p className="portal-error" role="alert">Some operations data could not be loaded. Check access and try again.</p>
       )}
-      {statusChange.isError || saveArea.isError || removeArea.isError || stockChange.isError || deliveryAssignment.isError || staffChange.isError || staffStatusChange.isError || staffPasswordReset.isError || customerStatusChange.isError || productChange.isError || imageChange.isError || imageUpload.isError || imageRemove.isError || categoryChange.isError || categoryImageUpload.isError || subcategoryChange.isError || subcategoryImageUpload.isError
+      {statusChange.isError || saveArea.isError || removeArea.isError || couponChange.isError || couponRemove.isError || stockChange.isError || deliveryAssignment.isError || staffChange.isError || staffStatusChange.isError || staffPasswordReset.isError || customerStatusChange.isError || productChange.isError || imageChange.isError || imageUpload.isError || imageRemove.isError || categoryChange.isError || categoryImageUpload.isError || subcategoryChange.isError || subcategoryImageUpload.isError
         ? <p className="portal-error" role="alert">That operation failed. Confirm permissions and values, then retry.</p>
         : null}
 
@@ -738,6 +826,85 @@ export default function AdminDashboard() {
                       if (window.confirm(`Delete delivery area ${area.pincode}?`)) removeArea.mutate(area.pincode);
                     }}>Delete</button>
                   </div>}</td>
+                </tr>
+              ))}</tbody>
+            </table></div>
+          )}
+        </section>
+      )}
+
+      {tab === "coupons" && isAdmin && (
+        <section className="portal-section">
+          <h2>Coupons</h2>
+          <form className="area-editor product-editor" onSubmit={submitCoupon}>
+            <label>Code<input value={couponDraft.code} onChange={(event) => setCouponDraft({ ...couponDraft, code: event.target.value.toUpperCase() })} minLength={2} maxLength={40} pattern="[A-Z0-9][A-Z0-9_-]{1,39}" required /></label>
+            <label>Description<input value={couponDraft.description} onChange={(event) => setCouponDraft({ ...couponDraft, description: event.target.value })} maxLength={240} /></label>
+            <label>Discount type<select value={couponDraft.discount_type} onChange={(event) => {
+              const discount_type = event.target.value;
+              if (discount_type === "percentage" || discount_type === "fixed") setCouponDraft({ ...couponDraft, discount_type });
+            }}>
+              <option value="percentage">Percentage</option>
+              <option value="fixed">Fixed amount (paise)</option>
+            </select></label>
+            <label>{couponDraft.discount_type === "percentage" ? "Discount (%)" : "Discount (paise)"}<input type="number" min="1" max={couponDraft.discount_type === "percentage" ? 100 : undefined} value={couponDraft.discount_value} onChange={(event) => setCouponDraft({ ...couponDraft, discount_value: Number(event.target.value) })} required /></label>
+            <label>Maximum discount (paise)<input type="number" min="0" value={couponDraft.max_discount_paise ?? ""} onChange={(event) => setCouponDraft({ ...couponDraft, max_discount_paise: event.target.value ? Number(event.target.value) : null })} /></label>
+            <label>Minimum order (paise)<input type="number" min="0" value={couponDraft.minimum_order_paise} onChange={(event) => setCouponDraft({ ...couponDraft, minimum_order_paise: Number(event.target.value) })} required /></label>
+            <label>Starts at<input type="datetime-local" value={couponDraft.starts_at ? dateTimeLocalValue(couponDraft.starts_at) : ""} onChange={(event) => setCouponDraft({ ...couponDraft, starts_at: event.target.value || null })} /></label>
+            <label>Expires at<input type="datetime-local" value={couponDraft.expires_at ? dateTimeLocalValue(couponDraft.expires_at) : ""} onChange={(event) => setCouponDraft({ ...couponDraft, expires_at: event.target.value || null })} /></label>
+            <label>Usage limit<input type="number" min="0" value={couponDraft.usage_limit ?? ""} onChange={(event) => setCouponDraft({ ...couponDraft, usage_limit: event.target.value ? Number(event.target.value) : null })} /></label>
+            <label className="portal-checkbox"><input type="checkbox" checked={couponDraft.is_active} onChange={(event) => setCouponDraft({ ...couponDraft, is_active: event.target.checked })} /> Active</label>
+            <div className="portal-row-actions">
+              <button className="primary-button" disabled={couponChange.isPending}>{couponChange.isPending ? "Saving..." : editingCouponId === null ? "Create coupon" : "Save coupon"}</button>
+              {(couponDraft.code || editingCouponId !== null) && <button className="outline-button" type="button" onClick={() => { setCouponDraft(emptyCoupon); setEditingCouponId(null); }}>Clear</button>}
+            </div>
+          </form>
+          {coupons.isPending ? <p role="status">Loading coupons...</p> : (
+            <div className="portal-table-wrap"><table className="portal-table">
+              <thead><tr><th>Code</th><th>Discount</th><th>Minimum</th><th>Usage</th><th>Status</th><th>Actions</th></tr></thead>
+              <tbody>{coupons.data?.map((coupon) => (
+                <tr key={coupon.id}>
+                  <td><strong>{coupon.code}</strong><small>{coupon.description || "No description"}</small></td>
+                  <td>{coupon.discount_type === "percentage" ? `${coupon.discount_value}%` : money(coupon.discount_value)}<small>{coupon.max_discount_paise === null ? "No cap" : `Cap ${money(coupon.max_discount_paise)}`}</small></td>
+                  <td>{money(coupon.minimum_order_paise)}</td>
+                  <td>{coupon.usage_count} / {coupon.usage_limit ?? "∞"}</td>
+                  <td><span className="status-pill">{coupon.is_active ? "active" : "inactive"}</span><small>{coupon.expires_at ? `Expires ${new Date(coupon.expires_at).toLocaleDateString()}` : "No expiry"}</small></td>
+                  <td><div className="portal-row-actions">
+                    <button className="outline-button" onClick={() => editCoupon(coupon)}>Edit</button>
+                    <button className="outline-button" disabled={coupon.usage_count > 0 || couponRemove.isPending} title={coupon.usage_count > 0 ? "Coupons with redemption history cannot be deleted" : undefined} onClick={() => {
+                      if (window.confirm(`Delete coupon ${coupon.code}?`)) couponRemove.mutate(coupon.id);
+                    }}>Delete</button>
+                  </div></td>
+                </tr>
+              ))}</tbody>
+            </table></div>
+          )}
+        </section>
+      )}
+
+      {tab === "sales" && isAdmin && (
+        <section className="portal-section">
+          <div className="portal-section-heading">
+            <div>
+              <h2>Sales report</h2>
+              <p>Daily order counts and collected revenue in Indian Standard Time.</p>
+            </div>
+            <label>Reporting period
+              <select value={salesDays} onChange={(event) => setSalesDays(Number(event.target.value))}>
+                <option value={30}>Last 30 days</option>
+                <option value={90}>Last 90 days</option>
+                <option value={365}>Last 365 days</option>
+              </select>
+            </label>
+          </div>
+          {salesReport.isPending ? <p role="status">Loading sales report...</p> : (
+            <div className="portal-table-wrap"><table className="portal-table">
+              <thead><tr><th>Date (IST)</th><th>Total orders</th><th>Paid orders</th><th>Revenue</th></tr></thead>
+              <tbody>{salesReport.data?.map((row) => (
+                <tr key={row.date}>
+                  <td>{row.date}</td>
+                  <td>{row.total_orders}</td>
+                  <td>{row.paid_orders}</td>
+                  <td>{money(row.revenue_paise)}</td>
                 </tr>
               ))}</tbody>
             </table></div>

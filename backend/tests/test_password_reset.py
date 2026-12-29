@@ -44,7 +44,7 @@ def test_password_reset_is_single_use_hashed_and_revokes_existing_sessions(
     )
 
     assert requested.status_code == 202
-    assert requested.json()["message"].startswith("If an active customer account")
+    assert requested.json()["message"].startswith("If an active customer or administrator account")
     assert len(sent) == 1
     assert sent[0][0] == "recovery@example.com"
     token = parse_qs(urlparse(sent[0][1]).query)["token"][0]
@@ -98,8 +98,46 @@ def test_password_reset_request_avoids_account_enumeration(client, monkeypatch):
     )
 
     assert response.status_code == 202
-    assert response.json()["message"].startswith("If an active customer account")
+    assert response.json()["message"].startswith("If an active customer or administrator account")
     assert send_email == []
+
+
+def test_admin_password_reset_uses_the_shared_single_use_flow(
+    client,
+    admin_headers,
+    monkeypatch,
+):
+    settings = SimpleNamespace(
+        smtp_host="smtp.example.com",
+        smtp_from_email="support@example.com",
+        public_storefront_url="https://meatify.example.com",
+    )
+    sent: list[tuple[str, str]] = []
+    monkeypatch.setattr(auth_api, "get_settings", lambda: settings)
+    monkeypatch.setattr(
+        auth_api,
+        "_send_password_reset_email",
+        lambda recipient, url: sent.append((recipient, url)),
+    )
+
+    requested = client.post(
+        "/api/v1/auth/password/reset/request",
+        json={"email": "ADMIN@example.com"},
+    )
+    assert requested.status_code == 202
+    assert len(sent) == 1
+    assert sent[0][0] == "admin@example.com"
+    token = parse_qs(urlparse(sent[0][1]).query)["token"][0]
+
+    reset = client.post(
+        "/api/v1/auth/password/reset/confirm",
+        json={"token": token, "new_password": "NewAdminSecurePass10!"},
+    )
+    assert reset.status_code == 200
+    assert reset.json()["user"]["role"] == "admin"
+    assert client.get("/api/v1/admin/dashboard", headers=admin_headers).status_code == 401
+    new_headers = {"Authorization": f"Bearer {reset.json()['access_token']}"}
+    assert client.get("/api/v1/admin/dashboard", headers=new_headers).status_code == 200
 
 
 def test_password_reset_requires_configured_email_delivery(client, monkeypatch):

@@ -50,5 +50,6 @@ export function clearSession(): void {
   sessionStorage.removeItem("meatify-access-token");
   sessionStorage.removeItem(SESSION_KEY);
   localStorage.removeItem("meatify-cart-v1");
+  localStorage.removeItem("meatify-guest-cart-v1");
   notifySessionChange();
 }
