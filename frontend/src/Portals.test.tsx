@@ -7,6 +7,7 @@ import CustomerPasswordResetPage from "./CustomerPasswordResetPage";
 import AccountPage from "./OrdersPage";
 import AdminDashboard from "./AdminDashboard";
 import DeliveryPortal from "./DeliveryPortal";
+import { saveSession } from "./session";
 import type { AuthSession, DeliveryAssignment, Order } from "./types";
 
 const mocks = vi.hoisted(() => ({
@@ -154,7 +155,7 @@ describe("customer and staff portals", () => {
       <MemoryRouter initialEntries={["/login"]}>
         <Routes>
           <Route path="/login" element={<CustomerLoginPage />} />
-          <Route path="/account" element={<p>Order history destination</p>} />
+          <Route path="/" element={<p>Storefront dashboard</p>} />
         </Routes>
       </MemoryRouter>,
     );
@@ -164,7 +165,7 @@ describe("customer and staff portals", () => {
     fireEvent.change(screen.getByLabelText("Password"), { target: { value: "old" } });
     fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
 
-    expect(await screen.findByText("Order history destination")).toBeInTheDocument();
+    expect(await screen.findByText("Storefront dashboard")).toBeInTheDocument();
     expect(mocks.loginCustomer).toHaveBeenCalledWith({
       phone: customerSession.user.phone,
       password: "old",
@@ -177,7 +178,7 @@ describe("customer and staff portals", () => {
       <MemoryRouter initialEntries={["/login"]}>
         <Routes>
           <Route path="/login" element={<CustomerLoginPage />} />
-          <Route path="/account" element={<p>Order history destination</p>} />
+          <Route path="/" element={<p>Storefront dashboard</p>} />
         </Routes>
       </MemoryRouter>,
     );
@@ -190,13 +191,27 @@ describe("customer and staff portals", () => {
     fireEvent.change(screen.getByLabelText("Confirm password"), { target: { value: "StrongPassword10!" } });
     fireEvent.click(screen.getByRole("button", { name: "Create account" }));
 
-    expect(await screen.findByText("Order history destination")).toBeInTheDocument();
+    expect(await screen.findByText("Storefront dashboard")).toBeInTheDocument();
     expect(mocks.registerCustomer).toHaveBeenCalledWith({
       full_name: "MEATIFY Customer",
       email: customerSession.user.email,
       phone: customerSession.user.phone,
       password: "StrongPassword10!",
     });
+  });
+
+  it("returns an already signed-in customer visiting login to the storefront", async () => {
+    saveSession(customerSession);
+    renderPortal(
+      <MemoryRouter initialEntries={["/login"]}>
+        <Routes>
+          <Route path="/login" element={<CustomerLoginPage />} />
+          <Route path="/" element={<p>Storefront dashboard</p>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText("Storefront dashboard")).toBeInTheDocument();
   });
 
   it("does not submit customer registration when the password confirmation differs", async () => {

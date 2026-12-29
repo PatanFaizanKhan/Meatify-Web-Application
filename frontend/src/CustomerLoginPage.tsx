@@ -8,12 +8,12 @@ export default function CustomerLoginPage() {
   const user = readStoredUser();
 
   if (user?.role === "customer") {
-    return <Navigate to="/account" replace />;
+    return <Navigate to="/" replace />;
   }
 
   function onAuthenticated(session: AuthSession) {
     saveSession(session);
-    navigate("/account", { replace: true });
+    navigate("/", { replace: true });
   }
 
   return (
