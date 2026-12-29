@@ -352,7 +352,7 @@ def _catalog_definitions() -> list[tuple[str, str, str, str]]:
         "Mackerel": ("Whole", "Whole Cleaned", "Curry Cut", "Fillets"),
         "Tilapia": ("Whole", "Whole Cleaned", "Curry Cut", "Fillets", "Boneless Fish"),
         "Salmon": ("Fillets", "Steaks"),
-        "Basa": ("Fillets", "Boneless Fish"),
+        "Basa": ("Whole", "Fillets", "Boneless Fish"),
         "Red Snapper": ("Whole", "Whole Cleaned", "Curry Cut", "Fillets", "Steaks"),
     }
     for fish, preparations in fish_preparations.items():
@@ -362,6 +362,7 @@ def _catalog_definitions() -> list[tuple[str, str, str, str]]:
             add("seafood", "Fish", name, slug)
 
     seafood_products = [
+        ("Fish Fillets", "fish-fillets", "Fish"),
         ("Small Prawns", "small-prawns", "Prawns"),
         ("Medium Prawns", "medium-prawns", "Prawns"),
         ("Large Prawns", "large-prawns", "Prawns"),
@@ -389,12 +390,12 @@ def _catalog_definitions() -> list[tuple[str, str, str, str]]:
     for name, slug, subcategory in seafood_products:
         add("seafood", subcategory, name, slug)
 
-    for variety, slug in (
-        ("Farm Fresh Classic Eggs", "farm-fresh-classic-eggs"),
-        ("Country Eggs", "country-eggs-pack"),
-        ("Brown Eggs", "brown-eggs"),
+    for variety, slug, subcategory in (
+        ("Regular Eggs", "farm-fresh-classic-eggs", "Farm Fresh Classic Eggs"),
+        ("Country Eggs", "country-eggs-pack", "Country Eggs"),
+        ("Brown Eggs", "brown-eggs", "Brown Eggs"),
     ):
-        add("eggs", variety, variety, slug)
+        add("eggs", subcategory, variety, slug)
     return definitions
 
 
@@ -547,7 +548,7 @@ def seed() -> None:
             "Peeled & Deveined Prawns": ("whole-cleaned-prawns", "Prawns", "250 g", "peeled-deveined-prawns"),
             "Seer Fish Steaks": ("seer-fish-steaks", "Fish", "500 g", "seer-fish-steaks"),
             "Pomfret Curry Cut": ("white-pomfret-curry-cut", "Fish", "500 g", "pomfret-curry-cut"),
-            "Farm Fresh Classic Eggs": ("farm-fresh-white-eggs", "Farm Fresh Classic Eggs", "Pack of 6", "farm-fresh-classic-eggs"),
+            "Regular Eggs": ("farm-fresh-white-eggs", "Farm Fresh Classic Eggs", "Pack of 6", "farm-fresh-classic-eggs"),
             "Country Eggs": ("country-eggs", "Country Eggs", "Pack of 6", "country-eggs-pack"),
             "Brown Eggs": ("free-range-brown-eggs", "Brown Eggs", "Pack of 12", "brown-eggs"),
         }
@@ -630,10 +631,13 @@ def seed() -> None:
                         low_stock_threshold=5,
                     ))
                     existing_products[product_slug] = product
-                elif default_image and product.image_url in LEGACY_CHICKEN_PRODUCT_IMAGE_URLS:
-                    product.image_url = default_image
-                elif not product.image_url and default_image:
-                    product.image_url = default_image
+                else:
+                    if name == "Regular Eggs" and product.name == "Farm Fresh Classic Eggs":
+                        product.name = name
+                    if default_image and product.image_url in LEGACY_CHICKEN_PRODUCT_IMAGE_URLS:
+                        product.image_url = default_image
+                    elif not product.image_url and default_image:
+                        product.image_url = default_image
                 order += 1
 
         for legacy_slug, subcategory, _, variation_group in legacy_skus.values():

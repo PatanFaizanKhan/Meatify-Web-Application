@@ -216,6 +216,10 @@ function App() {
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("");
   const [subcategory, setSubcategory] = useState("");
+  const [sort, setSort] = useState<"featured" | "price-asc" | "price-desc" | "name">("featured");
+  const [minPrice, setMinPrice] = useState("");
+  const [maxPrice, setMaxPrice] = useState("");
+  const [inStockOnly, setInStockOnly] = useState(false);
   const [cart, setCart] = useState<CartLine[]>(readCart);
   const [cartSyncMessage, setCartSyncMessage] = useState("");
   const [liked, setLiked] = useState<string[]>(() => {
@@ -230,6 +234,7 @@ function App() {
   const [detailSlug, setDetailSlug] = useState<string | null>(null);
   const [detailVariantId, setDetailVariantId] = useState<number | null>(null);
   const [detailImageUrl, setDetailImageUrl] = useState("");
+  const [detailQuantity, setDetailQuantity] = useState(1);
   const [cartOpen, setCartOpen] = useState(false);
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [locationOpen, setLocationOpen] = useState(false);
@@ -366,13 +371,33 @@ function App() {
   });
   const detailBase = productDetailQuery.data;
   const detailProduct = detailBase?.variations.find((item) => item.id === detailVariantId) ?? detailBase;
+  const detailCategorySlug = detailProduct?.category.slug;
+  const relatedProductsQuery = useQuery({
+    queryKey: ["related-products", detailCategorySlug, detailProduct?.id],
+    queryFn: () => fetchProducts({ category: detailCategorySlug, in_stock: true, limit: 8 }),
+    enabled: detailCategorySlug !== undefined,
+    staleTime: 60_000,
+  });
+  const relatedProductGroups = detailProduct
+    ? groupProducts(relatedProductsQuery.data?.items ?? [])
+        .filter((variations) => {
+          const related = variations[0];
+          return (related.variation_group || related.slug)
+            !== (detailProduct.variation_group || detailProduct.slug);
+        })
+        .slice(0, 4)
+    : [];
   const productsQuery = useInfiniteQuery({
-    queryKey: ["products", query, category, subcategory],
+    queryKey: ["products", query, category, subcategory, sort, minPrice, maxPrice, inStockOnly],
     initialPageParam: 0,
     queryFn: ({ pageParam }) => fetchProducts({
       q: query || undefined,
       category: category || undefined,
       subcategory: subcategory || undefined,
+      sort,
+      min_price_paise: minPrice ? Math.round(Number(minPrice) * 100) : undefined,
+      max_price_paise: maxPrice ? Math.round(Number(maxPrice) * 100) : undefined,
+      in_stock: inStockOnly,
       limit: 100,
       offset: pageParam,
     }),
@@ -417,6 +442,7 @@ function App() {
     setDetailSlug(product.slug);
     setDetailVariantId(product.id);
     setDetailImageUrl("");
+    setDetailQuantity(1);
   }
 
   function updateCart(next: CartLine[]) {
@@ -424,13 +450,15 @@ function App() {
     saveCart(next);
   }
 
-  function addToCart(product: Product) {
+  function addToCart(product: Product, quantityToAdd = 1) {
     const found = cart.find((line) => line.product.id === product.id);
     const next = found
       ? cart.map((line) =>
-          line.product.id === product.id ? { ...line, quantity: line.quantity + 1 } : line,
+          line.product.id === product.id
+            ? { ...line, quantity: line.quantity + quantityToAdd }
+            : line,
         )
-      : [...cart, { product, quantity: 1 }];
+      : [...cart, { product, quantity: quantityToAdd }];
     updateCart(next);
     const quantity = next.find((line) => line.product.id === product.id)?.quantity ?? 1;
     if (readStoredUser()) {
@@ -813,6 +841,52 @@ function App() {
               {query && <button aria-label="Clear search" onClick={() => setQuery("")}><X size={15} /></button>}
             </label>
           </div>
+          <div className="catalog-filters" aria-label="Filter and sort products">
+            <label>Min price (₹)
+              <input
+                type="text"
+                inputMode="decimal"
+                aria-label="Minimum price in rupees"
+                value={minPrice}
+                onChange={(event) => {
+                  const value = event.currentTarget.value;
+                  if (value === "" || (value !== "." && /^\d*\.?\d{0,2}$/.test(value))) setMinPrice(value);
+                }}
+              />
+            </label>
+            <label>Max price (₹)
+              <input
+                type="text"
+                inputMode="decimal"
+                aria-label="Maximum price in rupees"
+                value={maxPrice}
+                onChange={(event) => {
+                  const value = event.currentTarget.value;
+                  if (value === "" || (value !== "." && /^\d*\.?\d{0,2}$/.test(value))) setMaxPrice(value);
+                }}
+              />
+            </label>
+            <label className="in-stock-filter">
+              <input type="checkbox" checked={inStockOnly} onChange={(event) => setInStockOnly(event.currentTarget.checked)} />
+              In stock only
+            </label>
+            <label className="sort-filter">Sort by
+              <select aria-label="Sort products" value={sort} onChange={(event) => {
+                const value = event.currentTarget.value;
+                if (
+                  value === "featured"
+                  || value === "price-asc"
+                  || value === "price-desc"
+                  || value === "name"
+                ) setSort(value);
+              }}>
+                <option value="featured">Featured</option>
+                <option value="price-asc">Price: low to high</option>
+                <option value="price-desc">Price: high to low</option>
+                <option value="name">Name: A to Z</option>
+              </select>
+            </label>
+          </div>
           {category && subcategoriesQuery.data && subcategoriesQuery.data.length > 0 && (
             <div className="subcategory-card-grid" aria-label="Shop by subcategory">
               <button type="button" className={`subcategory-card ${subcategory === "" ? "active" : ""}`} onClick={() => setSubcategory("")}>
@@ -868,11 +942,6 @@ function App() {
                         <button type="button" className="product-image-button" onClick={() => showProductDetail(product)} aria-label={`View details for ${product.name}`}>
                           <img src={productImageFor(product)} alt={productImageAltFor(product)} loading={index > 2 ? "lazy" : "eager"} onError={(event) => { event.currentTarget.src = placeholderFor(product.category.slug); }} />
                         </button>
-                      {index === 0 ? (
-                        <span className="product-tag">BESTSELLER</span>
-                      ) : (
-                        <span className="product-tag">FRESH CUT</span>
-                      )}
                       <button className={`wishlist-button ${isLiked ? "liked" : ""}`} aria-label={`${isLiked ? "Remove" : "Add"} ${product.name} ${isLiked ? "from" : "to"} wishlist`} onClick={() => setLiked(isLiked ? liked.filter((slug) => slug !== product.slug) : [...liked, product.slug])}>
                         <Heart size={17} fill={isLiked ? "currentColor" : "none"} />
                       </button>
@@ -1042,6 +1111,7 @@ function App() {
                       <select value={detailProduct.id} onChange={(event) => {
                         setDetailVariantId(Number(event.target.value));
                         setDetailImageUrl("");
+                        setDetailQuantity(1);
                       }}>
                         {detailBase.variations.map((variation) => <option value={variation.id} key={variation.id}>{variation.unit_label} · {money(variation.price_paise)}</option>)}
                       </select>
@@ -1050,10 +1120,48 @@ function App() {
                   <p className="detail-stock">{detailProduct.available_quantity > 0 ? `${detailProduct.available_quantity} available` : "Currently out of stock"}</p>
                   <div className="detail-purchase-row">
                     <strong>{money(detailProduct.price_paise)} <small>/ {detailProduct.unit_label}</small></strong>
-                    <button className="primary-button" disabled={detailProduct.available_quantity === 0} onClick={() => addToCart(detailProduct)}>
+                    <div className="detail-quantity-control" aria-label="Choose quantity">
+                      <button
+                        type="button"
+                        aria-label={`Decrease quantity of ${detailProduct.name}`}
+                        disabled={detailQuantity <= 1}
+                        onClick={() => setDetailQuantity((current) => Math.max(1, current - 1))}
+                      ><Minus size={15} /></button>
+                      <output aria-live="polite">{detailQuantity}</output>
+                      <button
+                        type="button"
+                        aria-label={`Increase quantity of ${detailProduct.name}`}
+                        disabled={detailQuantity >= detailProduct.available_quantity}
+                        onClick={() => setDetailQuantity((current) => Math.min(detailProduct.available_quantity, current + 1))}
+                      ><Plus size={15} /></button>
+                    </div>
+                    <button className="primary-button" disabled={detailProduct.available_quantity === 0} onClick={() => addToCart(detailProduct, detailQuantity)}>
                       {detailProduct.available_quantity === 0 ? "Out of stock" : "Add to basket"} <Plus size={16} />
                     </button>
                   </div>
+                  {relatedProductsQuery.isError && <p className="inline-error" role="alert">Related products couldn't load.</p>}
+                  {relatedProductsQuery.data && relatedProductGroups.length > 0 && (
+                    <section className="related-products" aria-labelledby="related-products-title">
+                      <h3 id="related-products-title">You may also like</h3>
+                      <div className="related-products-grid">
+                        {relatedProductGroups.map((variations) => {
+                          const product = variations.find((item) => item.available_quantity > 0) ?? variations[0];
+                          return (
+                            <button
+                              type="button"
+                              className="related-product"
+                              key={variations[0].variation_group || product.slug}
+                              onClick={() => showProductDetail(product)}
+                            >
+                              <img src={productImageFor(product)} alt={productImageAltFor(product)} loading="lazy" />
+                              <strong>{product.name}</strong>
+                              <span>{money(product.price_paise)} / {product.unit_label}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </section>
+                  )}
                 </div>
               </div>
             )}

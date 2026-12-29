@@ -176,6 +176,10 @@ export async function saveAdminProduct(
   return data;
 }
 
+export async function deactivateAdminProduct(productId: number): Promise<void> {
+  await api.delete(`/api/v1/admin/products/${productId}`);
+}
+
 export async function fetchAdminProductImages(productId: number): Promise<ProductImage[]> {
   const { data } = await api.get<ProductImage[]>(`/api/v1/admin/products/${productId}/images`);
   return data;

@@ -17,6 +17,7 @@ const mocks = vi.hoisted(() => ({
   changeCustomerPassword: vi.fn(),
   confirmCustomerPasswordReset: vi.fn(),
   createAdminStaff: vi.fn(),
+  deactivateAdminProduct: vi.fn(),
   deleteAdminCoupon: vi.fn(),
   deleteAdminPincode: vi.fn(),
   deleteAdminProductImage: vi.fn(),

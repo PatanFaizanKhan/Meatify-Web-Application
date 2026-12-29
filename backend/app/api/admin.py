@@ -616,6 +616,19 @@ def update_product(
     return product
 
 
+@router.delete("/products/{product_id}", status_code=status.HTTP_204_NO_CONTENT)
+def deactivate_product(
+    product_id: int,
+    _: Annotated[User, Depends(require_roles("admin"))],
+    db: Annotated[Session, Depends(get_db)],
+) -> None:
+    product = db.get(Product, product_id)
+    if product is None:
+        raise HTTPException(status_code=404, detail="Product not found")
+    product.is_active = False
+    db.commit()
+
+
 @router.get("/products/{product_id}/images", response_model=list[ProductImageRead])
 def list_product_images(
     product_id: int,

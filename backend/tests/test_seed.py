@@ -83,6 +83,7 @@ def test_seed_creates_unique_subcategories_and_only_maps_available_cut_photos(mo
                 if item.is_active
             )
             products_by_slug = {item.slug: item for item in products}
+            assert len(products_by_slug) == len(products)
             assert products_by_slug["chicken-curry-cut"].image_url == "/product-images/chicken-curry-cut-platter.jpg"
             assert products_by_slug["boneless-chicken-breast"].image_url == "/product-images/chicken-breast.jpg"
             assert products_by_slug["chicken-lollipop"].image_url == "/product-images/chicken-lollipop.jpg"
@@ -104,7 +105,25 @@ def test_seed_creates_unique_subcategories_and_only_maps_available_cut_photos(mo
             assert products_by_slug["boneless-mutton-cubes"].image_url == "/product-images/mutton-boneless.jpg"
             assert products_by_slug["mutton-keema"].image_url == "/product-images/mutton-keema-fresh.jpg"
             assert products_by_slug["farm-fresh-white-eggs"].image_url == "/product-images/classic-eggs-bowl.jpg"
+            assert products_by_slug["farm-fresh-white-eggs"].name == "Regular Eggs"
+            assert products_by_slug["farm-fresh-white-eggs"].unit_label == "Pack of 6"
+            assert products_by_slug["farm-fresh-white-eggs"].variation_group == "farm-fresh-classic-eggs"
+            assert "farm-fresh-classic-eggs-pack-of-6" not in products_by_slug
+            assert "country-eggs-pack-pack-of-6" not in products_by_slug
+            assert "brown-eggs-pack-of-12" not in products_by_slug
             assert products_by_slug["mutton-curry-medium-pieces-500-g"].image_url == "/product-images/mutton-biryani-cuts.jpg"
+            for draft_slug in (
+                "chicken-wings-250-g",
+                "chicken-thigh-boneless-250-g",
+                "chicken-boneless-mini-bites-250-g",
+                "mutton-liver-250-g",
+                "basa-whole-250-g",
+                "basa-fillets-250-g",
+                "fish-fillets-250-g",
+            ):
+                assert draft_slug in products_by_slug
+                assert not products_by_slug[draft_slug].is_active
+                assert products_by_slug[draft_slug].price_paise == 0
             assert all(
                 item.image_url == "/product-images/mutton-liver-fresh.jpg"
                 for item in products
@@ -146,9 +165,19 @@ def test_seed_creates_unique_subcategories_and_only_maps_available_cut_photos(mo
             ).one()
             classic_eggs.image_url = "/product-images/classic-eggs.jpg"
 
+        with testing_session() as db:
+            product_ids_before_reseed = {
+                product.slug: product.id
+                for product in db.query(Product).all()
+            }
+
         seed_module.seed()
 
         with testing_session() as db:
+            assert {
+                product.slug: product.id
+                for product in db.query(Product).all()
+            } == product_ids_before_reseed
             mutton = db.query(Category).filter_by(slug="mutton").one()
             assert mutton.image_url == "/product-images/mutton-category.jpg"
             assert db.query(Category).filter_by(slug="chicken").one().image_url == (

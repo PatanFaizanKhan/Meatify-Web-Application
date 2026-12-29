@@ -65,6 +65,7 @@ Admin routes are under `/api/v1/admin`; delivery-partner routes are under `/api/
 - `GET /api/v1/admin/products` lists active and inactive SKUs (admins only).
 - `GET /api/v1/admin/reports/sales?days=30` returns daily order counts, paid-order counts, and paid revenue in Asia/Kolkata time. `days` is optional and limited to 7–365.
 - `POST /api/v1/admin/products` and `PATCH /api/v1/admin/products/{product_id}` create or update an SKU (admin-only), including category, subcategory, variation group, unit/package, price in paise, primary image URL, display order and enabled state. An enabled SKU requires a positive configured price.
+- `DELETE /api/v1/admin/products/{product_id}` removes an SKU from the storefront by deactivating it; its product ID and order history are retained.
 - `GET /api/v1/admin/categories` and `GET /api/v1/admin/subcategories` list category and subcategory records, including inactive records. Subcategories can be filtered with `category_id`.
 - `GET /api/v1/admin/products/{product_id}/images` lists the SKU gallery.
 - `POST /api/v1/admin/products/{product_id}/images` adds a URL-based gallery image; `set_primary=true` immediately updates the SKU primary image.

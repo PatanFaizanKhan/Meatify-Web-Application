@@ -5,6 +5,7 @@ import {
   adjustInventory,
   assignDelivery,
   createAdminStaff,
+  deactivateAdminProduct,
   deleteAdminCoupon,
   deleteAdminPincode,
   deleteAdminProductImage,
@@ -271,6 +272,17 @@ export default function AdminDashboard() {
       refreshAdminData();
     },
   });
+  const productRemove = useMutation({
+    mutationFn: deactivateAdminProduct,
+    onSuccess: (_, productId) => {
+      setActionMessage("Product removed from the storefront. Existing orders are preserved.");
+      if (editingProductId === productId) {
+        setEditingProductId(null);
+        setProductDraft({ ...emptyProduct, category_id: categories.data?.[0]?.id ?? 0 });
+      }
+      refreshAdminData();
+    },
+  });
   const categoryChange = useMutation({
     mutationFn: () => saveAdminCategory(categoryDraft, editingCategoryId ?? undefined),
     onSuccess: () => {
@@ -455,7 +467,7 @@ export default function AdminDashboard() {
       {(dashboard.isError || orders.isError || areas.isError || (isAdmin && (coupons.isError || salesReport.isError)) || inventory.isError || customers.isError || (isAdmin && staff.isError) || products.isError || categories.isError || subcategories.isError) && (
         <p className="portal-error" role="alert">Some operations data could not be loaded. Check access and try again.</p>
       )}
-      {statusChange.isError || saveArea.isError || removeArea.isError || couponChange.isError || couponRemove.isError || stockChange.isError || deliveryAssignment.isError || staffChange.isError || staffStatusChange.isError || staffPasswordReset.isError || customerStatusChange.isError || productChange.isError || imageChange.isError || imageUpload.isError || imageRemove.isError || categoryChange.isError || categoryImageUpload.isError || subcategoryChange.isError || subcategoryImageUpload.isError
+      {statusChange.isError || saveArea.isError || removeArea.isError || couponChange.isError || couponRemove.isError || stockChange.isError || deliveryAssignment.isError || staffChange.isError || staffStatusChange.isError || staffPasswordReset.isError || customerStatusChange.isError || productChange.isError || productRemove.isError || imageChange.isError || imageUpload.isError || imageRemove.isError || categoryChange.isError || categoryImageUpload.isError || subcategoryChange.isError || subcategoryImageUpload.isError
         ? <p className="portal-error" role="alert">That operation failed. Confirm permissions and values, then retry.</p>
         : null}
 
@@ -713,24 +725,35 @@ export default function AdminDashboard() {
                   <td>{money(product.price_paise)}</td>
                   <td>{product.available_quantity}</td>
                   <td><span className="status-pill">{product.available_quantity > 0 ? "in stock" : "out of stock"}</span><small>{product.is_active ? "active" : "inactive"}</small></td>
-                  <td>{isAdmin && <button className="outline-button" onClick={() => {
-                    setProductDraft({
-                      category_id: product.category.id,
-                      subcategory_id: product.subcategory_id,
-                      name: product.name,
-                      slug: product.slug,
-                      description: product.description,
-                      image_url: product.image_url,
-                      subcategory: product.subcategory,
-                      variation_group: product.variation_group,
-                      price_paise: product.price_paise,
-                      unit_label: product.unit_label,
-                      is_active: product.is_active,
-                      sort_order: product.sort_order,
-                    });
-                    setEditingProductId(product.id);
-                    setTab("products");
-                  }}>Edit</button>}</td>
+                  <td>{isAdmin && <div className="portal-row-actions">
+                    <button className="outline-button" onClick={() => {
+                      setProductDraft({
+                        category_id: product.category.id,
+                        subcategory_id: product.subcategory_id,
+                        name: product.name,
+                        slug: product.slug,
+                        description: product.description,
+                        image_url: product.image_url,
+                        subcategory: product.subcategory,
+                        variation_group: product.variation_group,
+                        price_paise: product.price_paise,
+                        unit_label: product.unit_label,
+                        is_active: product.is_active,
+                        sort_order: product.sort_order,
+                      });
+                      setEditingProductId(product.id);
+                      setTab("products");
+                    }}>Edit</button>
+                    {product.is_active && <button
+                      className="outline-button"
+                      disabled={productRemove.isPending}
+                      onClick={() => {
+                        if (window.confirm(`Remove ${product.name} from the storefront? Existing order history will be preserved.`)) {
+                          productRemove.mutate(product.id);
+                        }
+                      }}
+                    >Remove</button>}
+                  </div>}</td>
                 </tr>
               ))}</tbody>
             </table></div>

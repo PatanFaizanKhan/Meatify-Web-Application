@@ -178,6 +178,55 @@ describe("customer storefront", () => {
     expect(await screen.findByRole("heading", { name: "Bestselling products" })).toBeInTheDocument();
     expect(screen.getAllByRole("button", { name: "View details for Chicken Curry Cut" }).length).toBeGreaterThan(0);
     expect(vi.mocked(fetchProducts).mock.calls.some(([params]) => params.sort === "bestselling")).toBe(true);
+    expect(screen.queryByText("BESTSELLER")).not.toBeInTheDocument();
+  });
+
+  it("applies price, stock, and sort controls to the catalogue request", async () => {
+    renderApp();
+
+    fireEvent.change(screen.getByLabelText("Minimum price in rupees"), { target: { value: "12.50" } });
+    fireEvent.change(screen.getByLabelText("Maximum price in rupees"), { target: { value: "300" } });
+    fireEvent.click(screen.getByLabelText("In stock only"));
+    fireEvent.change(screen.getByRole("combobox", { name: "Sort products" }), {
+      target: { value: "price-asc" },
+    });
+
+    await waitFor(() => {
+      expect(vi.mocked(fetchProducts).mock.calls.some(([params]) =>
+        params.min_price_paise === 1250
+        && params.max_price_paise === 30000
+        && params.in_stock === true
+        && params.sort === "price-asc",
+      )).toBe(true);
+    });
+  });
+
+  it("supports product detail quantity, related products, and adding the selected quantity to the basket", async () => {
+    const relatedProduct: Product = {
+      ...product,
+      id: 2,
+      name: "Chicken Breast Boneless",
+      slug: "chicken-breast-boneless",
+      image_url: "/product-images/chicken-breast.jpg",
+      variation_group: "chicken-breast",
+    };
+    vi.mocked(fetchProducts).mockImplementation(async (params) => {
+      if (params.sort === "bestselling" || params.sort === "popular") {
+        return { items: [], total: 0 };
+      }
+      return { items: [product, relatedProduct], total: 2 };
+    });
+    renderApp();
+
+    fireEvent.click(await screen.findByRole("button", { name: "View details for Chicken Curry Cut" }));
+    expect(await screen.findByRole("heading", { name: "You may also like" })).toBeInTheDocument();
+    expect(screen.getByText("Chicken Breast Boneless", { selector: ".related-product strong" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Increase quantity of Chicken Curry Cut" }));
+    fireEvent.click(screen.getByRole("button", { name: "Increase quantity of Chicken Curry Cut" }));
+    expect(screen.getByText("3", { selector: "output" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Add to basket" }));
+
+    expect(await screen.findByRole("button", { name: "Open cart, 3 items" })).toBeInTheDocument();
   });
 
   it("asks the customer to check the delivery area again after a page reload", async () => {

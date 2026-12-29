@@ -35,6 +35,68 @@ def test_admin_can_create_inactive_product_sku_and_active_sku_needs_price(client
     assert invalid_active.status_code == 422
 
 
+def test_admin_removes_product_from_store_without_deleting_order_history(
+    client,
+    admin_headers,
+    db_session,
+):
+    from app.models import Address, Order, OrderItem, Product, User
+
+    product = db_session.get(Product, 1)
+    customer = User(
+        email="archived-product-customer@example.com",
+        password_hash="unused-test-password-hash",
+        full_name="Archived Product Customer",
+    )
+    db_session.add(customer)
+    db_session.flush()
+    address = Address(
+        user_id=customer.id,
+        recipient_name=customer.full_name,
+        phone="9876543210",
+        line1="12 Example Road",
+        pincode="560038",
+    )
+    db_session.add(address)
+    db_session.flush()
+    order = Order(
+        order_number="MF-ARCHIVE-PRODUCT",
+        user_id=customer.id,
+        address_id=address.id,
+        pincode=address.pincode,
+        payment_method="cod",
+        status="delivered",
+        subtotal_paise=product.price_paise,
+        delivery_fee_paise=0,
+        total_paise=product.price_paise,
+    )
+    db_session.add(order)
+    db_session.flush()
+    order_item = OrderItem(
+        order_id=order.id,
+        product_id=product.id,
+        product_name=product.name,
+        variant_label=product.unit_label,
+        quantity=1,
+        unit_price_paise=product.price_paise,
+        line_total_paise=product.price_paise,
+    )
+    db_session.add(order_item)
+    db_session.commit()
+
+    assert client.delete(f"/api/v1/admin/products/{product.id}").status_code == 401
+    response = client.delete(
+        f"/api/v1/admin/products/{product.id}",
+        headers=admin_headers,
+    )
+
+    assert response.status_code == 204
+    db_session.expire_all()
+    assert db_session.get(Product, product.id).is_active is False
+    assert db_session.get(OrderItem, order_item.id).product_id == product.id
+    assert client.get("/api/v1/products", params={"q": product.name}).json()["total"] == 0
+
+
 def test_admin_product_image_crud(client, admin_headers):
     created = client.post(
         "/api/v1/admin/products/1/images",
