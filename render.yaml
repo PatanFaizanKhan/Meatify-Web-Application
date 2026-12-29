@@ -18,6 +18,18 @@ services:
         value: https://meatify-web-application-1.onrender.com
       - key: JWT_SECRET
         generateValue: true
+      - key: MEATIFY_INITIAL_ADMIN_EMAIL
+        sync: false
+      - key: MEATIFY_INITIAL_ADMIN_PASSWORD
+        sync: false
+      - key: MEATIFY_INITIAL_ADMIN_NAME
+        value: MEATIFY Initial Administrator
+      - key: MEATIFY_INITIAL_DELIVERY_EMAIL
+        sync: false
+      - key: MEATIFY_INITIAL_DELIVERY_PASSWORD
+        sync: false
+      - key: MEATIFY_INITIAL_DELIVERY_NAME
+        value: MEATIFY Initial Delivery Partner
       - key: MEDIA_DIR
         value: /tmp/meatify-media
       - key: PUBLIC_MEDIA_URL

@@ -16,6 +16,8 @@ export default function DeliveryPortal() {
   const [user, setUser] = useState<User | null>(readStoredUser);
   const [view, setView] = useState<"active" | "history">("active");
   const [notes, setNotes] = useState<Record<number, string>>({});
+  const [failureReasons, setFailureReasons] = useState<Record<number, string>>({});
+  const [codConfirmed, setCodConfirmed] = useState<Record<number, boolean>>({});
   const queryClient = useQueryClient();
   const isDelivery = user?.role === "delivery";
   const assignments = useQuery({
@@ -25,8 +27,10 @@ export default function DeliveryPortal() {
     refetchInterval: isDelivery ? 15_000 : false,
   });
   const updateStatus = useMutation({
-    mutationFn: ({ id, status, note }: { id: number; status: "accepted" | "out_for_delivery" | "delivered"; note: string }) =>
-      updateDeliveryStatus(id, status, note),
+    mutationFn: ({ id, status, note, codCollected, failureReason }: { id: number; status: "accepted" | "picked_up" | "out_for_delivery" | "delivered" | "failed"; note: string; codCollected?: boolean; failureReason?: string }) =>
+      codCollected !== undefined || failureReason !== undefined
+        ? updateDeliveryStatus(id, status, note, { cod_collected: codCollected, failure_reason: failureReason })
+        : updateDeliveryStatus(id, status, note),
     onSuccess: (_, variables) => {
       setNotes((current) => ({ ...current, [variables.id]: "" }));
       return queryClient.invalidateQueries({ queryKey: ["delivery-assignments", user?.id] });
@@ -108,25 +112,69 @@ export default function DeliveryPortal() {
                     onClick={() => updateStatus.mutate({ id: assignment.id, status: "accepted", note: notes[assignment.id] || "" })}
                   >Accept delivery</button>
                 )}
-                {(assignment.status === "accepted" || assignment.status === "ready_for_pickup") && (
+                {assignment.status === "accepted" && (
                   <button
                     className="primary-button"
                     disabled={updateStatus.isPending || assignment.order.status !== "ready_for_pickup"}
+                    onClick={() => updateStatus.mutate({ id: assignment.id, status: "picked_up", note: notes[assignment.id] || "" })}
+                  >Mark picked up</button>
+                )}
+                {assignment.status === "picked_up" && (
+                  <button
+                    className="primary-button"
+                    disabled={updateStatus.isPending}
                     onClick={() => updateStatus.mutate({ id: assignment.id, status: "out_for_delivery", note: notes[assignment.id] || "" })}
                   >Mark out for delivery</button>
+                )}
+                {assignment.status === "accepted" && assignment.order.status === "out_for_delivery" && (
+                  <span className="portal-status-note">Order is already out for delivery</span>
                 )}
                 {assignment.status === "accepted" && assignment.order.status !== "ready_for_pickup" && (
                   <span className="portal-status-note">Accepted — waiting for order pickup readiness</span>
                 )}
                 {assignment.status === "out_for_delivery" && (
-                  <button
-                    className="primary-button"
-                    disabled={updateStatus.isPending || (
-                      assignment.order.payment_method === "razorpay" &&
-                      assignment.order.payment_status !== "paid"
+                  <>
+                    {assignment.order.payment_method === "cod" && (
+                      <label className="portal-checkbox">
+                        <input
+                          type="checkbox"
+                          checked={codConfirmed[assignment.id] || false}
+                          onChange={(event) => setCodConfirmed({ ...codConfirmed, [assignment.id]: event.target.checked })}
+                        /> COD payment collected
+                      </label>
                     )}
-                    onClick={() => updateStatus.mutate({ id: assignment.id, status: "delivered", note: notes[assignment.id] || "" })}
-                  >Mark delivered</button>
+                    <button
+                      className="primary-button"
+                      disabled={updateStatus.isPending || (
+                        (assignment.order.payment_method === "razorpay" && assignment.order.payment_status !== "paid") ||
+                        (assignment.order.payment_method === "cod" && !codConfirmed[assignment.id])
+                      )}
+                      onClick={() => updateStatus.mutate({
+                        id: assignment.id,
+                        status: "delivered",
+                        note: notes[assignment.id] || "",
+                        codCollected: assignment.order.payment_method === "cod",
+                      })}
+                    >Mark delivered</button>
+                    <label className="delivery-note">Failed delivery reason
+                      <input
+                        value={failureReasons[assignment.id] || ""}
+                        maxLength={300}
+                        onChange={(event) => setFailureReasons({ ...failureReasons, [assignment.id]: event.target.value })}
+                        placeholder="Required if delivery fails"
+                      />
+                    </label>
+                    <button
+                      className="outline-button"
+                      disabled={updateStatus.isPending || !(failureReasons[assignment.id] || "").trim()}
+                      onClick={() => updateStatus.mutate({
+                        id: assignment.id,
+                        status: "failed",
+                        note: notes[assignment.id] || "",
+                        failureReason: failureReasons[assignment.id] || "",
+                      })}
+                    >Mark failed</button>
+                  </>
                 )}
                 {assignment.status === "delivered" && <span className="portal-success">Delivered</span>}
               </div>

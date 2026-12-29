@@ -372,6 +372,26 @@ export async function createAdminStaff(payload: AdminStaffWrite): Promise<User> 
   return data;
 }
 
+export async function updateAdminStaff(
+  staffId: number,
+  payload: { full_name?: string; phone?: string | null; is_active?: boolean },
+): Promise<User> {
+  const { data } = await api.patch<User>(`/api/v1/admin/staff/${staffId}`, payload);
+  return data;
+}
+
+export async function resetAdminStaffPassword(staffId: number, password: string): Promise<User> {
+  const { data } = await api.post<User>(`/api/v1/admin/staff/${staffId}/password-reset`, { password });
+  return data;
+}
+
+export async function updateAdminCustomer(customerId: number, isActive: boolean): Promise<CustomerRecord> {
+  const { data } = await api.patch<CustomerRecord>(`/api/v1/admin/customers/${customerId}`, {
+    is_active: isActive,
+  });
+  return data;
+}
+
 export async function assignDelivery(orderId: number, partnerUserId: number): Promise<DeliveryAssignment> {
   const { data } = await api.post<DeliveryAssignment>(
     `/api/v1/admin/orders/${orderId}/assign-delivery`,
@@ -387,12 +407,13 @@ export async function fetchDeliveryAssignments(): Promise<DeliveryAssignment[]> 
 
 export async function updateDeliveryStatus(
   deliveryId: number,
-  status: "accepted" | "out_for_delivery" | "delivered",
+  status: "accepted" | "picked_up" | "out_for_delivery" | "delivered" | "failed",
   note = "",
+  options: { cod_collected?: boolean; failure_reason?: string } = {},
 ): Promise<DeliveryAssignment> {
   const { data } = await api.patch<DeliveryAssignment>(
     `/api/v1/delivery/assignments/${deliveryId}/status`,
-    { status, note },
+    { status, note, ...options },
   );
   return data;
 }

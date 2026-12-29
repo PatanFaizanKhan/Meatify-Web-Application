@@ -87,6 +87,7 @@ export interface User {
   full_name: string;
   phone: string | null;
   role: string;
+  is_active?: boolean;
   must_change_password?: boolean;
 }
 
@@ -155,6 +156,11 @@ export interface AdminDashboard {
   today_revenue_paise: number;
   pending_orders: number;
   completed_orders: number;
+  confirmed_orders: number;
+  processing_orders: number;
+  out_for_delivery_orders: number;
+  delivered_orders: number;
+  cancelled_orders: number;
 }
 
 export interface AdminPincode {

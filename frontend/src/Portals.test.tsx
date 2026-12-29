@@ -253,7 +253,8 @@ describe("customer and staff portals", () => {
     mocks.loginCustomer.mockResolvedValue(deliverySession);
     mocks.fetchDeliveryAssignments
       .mockResolvedValueOnce([assignment])
-      .mockResolvedValue([{ ...assignment, status: "accepted" }]);
+      .mockResolvedValueOnce([{ ...assignment, status: "accepted" }])
+      .mockResolvedValue([{ ...assignment, status: "picked_up" }]);
     mocks.updateDeliveryStatus.mockResolvedValue({
       ...assignment,
       status: "out_for_delivery",
@@ -281,6 +282,14 @@ describe("customer and staff portals", () => {
         "accepted",
         "Customer contacted",
       ]);
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "Mark picked up" }));
+    await waitFor(() => {
+      expect(mocks.updateDeliveryStatus).toHaveBeenCalledWith(
+        assignment.id,
+        "picked_up",
+        "",
+      );
     });
     fireEvent.click(await screen.findByRole("button", { name: "Mark out for delivery" }));
     await waitFor(() => {

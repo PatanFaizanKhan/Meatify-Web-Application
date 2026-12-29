@@ -77,6 +77,7 @@ class UserRead(BaseModel):
     full_name: str
     phone: str | None
     role: str
+    is_active: bool = True
     must_change_password: bool = False
 
     model_config = ConfigDict(from_attributes=True)

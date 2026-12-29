@@ -385,6 +385,14 @@ class Delivery(Base):
     status: Mapped[str] = mapped_column(String(30), default="unassigned")
     assigned_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     delivered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    failure_reason: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    cod_collected: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    cod_collected_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    cod_collected_by_user_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id"),
+        nullable=True,
+        index=True,
+    )
 
     order: Mapped[Order] = relationship()
 

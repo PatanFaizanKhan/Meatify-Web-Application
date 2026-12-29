@@ -114,6 +114,20 @@ class StaffCreate(BaseModel):
     role: Literal["admin", "staff", "delivery"]
 
 
+class StaffUpdate(BaseModel):
+    full_name: str | None = Field(default=None, min_length=2, max_length=120)
+    phone: str | None = Field(default=None, pattern=r"^\+?[0-9]{10,15}$")
+    is_active: bool | None = None
+
+
+class StaffPasswordReset(BaseModel):
+    password: str = Field(min_length=12, max_length=128)
+
+
+class AccountStatusWrite(BaseModel):
+    is_active: bool
+
+
 class OrderStatusWrite(BaseModel):
     status: Literal["preparing", "ready_for_pickup", "out_for_delivery", "delivered", "cancelled"]
     note: str = Field(default="", max_length=300)
@@ -236,6 +250,21 @@ def dashboard(
         ) or 0,
         "completed_orders": db.scalar(
             select(func.count(Order.id)).where(Order.status == "delivered")
+        ) or 0,
+        "confirmed_orders": db.scalar(
+            select(func.count(Order.id)).where(Order.status == "confirmed")
+        ) or 0,
+        "processing_orders": db.scalar(
+            select(func.count(Order.id)).where(Order.status.in_(["preparing", "ready_for_pickup"]))
+        ) or 0,
+        "out_for_delivery_orders": db.scalar(
+            select(func.count(Order.id)).where(Order.status == "out_for_delivery")
+        ) or 0,
+        "delivered_orders": db.scalar(
+            select(func.count(Order.id)).where(Order.status == "delivered")
+        ) or 0,
+        "cancelled_orders": db.scalar(
+            select(func.count(Order.id)).where(Order.status == "cancelled")
         ) or 0,
     }
 
@@ -785,6 +814,22 @@ def customers(
     )
 
 
+@router.patch("/customers/{customer_id}", response_model=UserRead)
+def update_customer(
+    customer_id: int,
+    payload: AccountStatusWrite,
+    _: Annotated[User, Depends(require_roles("admin"))],
+    db: Annotated[Session, Depends(get_db)],
+) -> User:
+    customer = db.get(User, customer_id)
+    if customer is None or customer.role != "customer":
+        raise HTTPException(status_code=404, detail="Customer account not found")
+    customer.is_active = payload.is_active
+    db.commit()
+    db.refresh(customer)
+    return customer
+
+
 @router.get("/orders", response_model=list[OrderRead])
 def admin_orders(
     _: Annotated[User, Depends(require_roles("admin", "staff"))],
@@ -856,7 +901,8 @@ def change_order_status(
                     reason="cancellation",
                 ))
     if payload.status == "delivered":
-        order.payment_status = "paid" if order.payment_method == "cod" else order.payment_status
+        if order.payment_method == "razorpay":
+            order.payment_status = "paid" if order.payment_status == "paid" else "pending"
     delivery = db.scalar(select(Delivery).where(Delivery.order_id == order.id))
     if delivery:
         if not (delivery.status == "accepted" and payload.status == "ready_for_pickup"):
@@ -924,7 +970,45 @@ def staff_members(
     return list(
         db.scalars(
             select(User)
-            .where(User.role.in_(["staff", "delivery"]), User.is_active.is_(True))
+            .where(User.role.in_(["staff", "delivery"]))
             .order_by(User.role, User.full_name)
         ).all()
     )
+
+
+@router.patch("/staff/{staff_id}", response_model=UserRead)
+def update_staff(
+    staff_id: int,
+    payload: StaffUpdate,
+    _: Annotated[User, Depends(require_roles("admin"))],
+    db: Annotated[Session, Depends(get_db)],
+) -> User:
+    member = db.get(User, staff_id)
+    if member is None or member.role not in {"admin", "staff", "delivery"}:
+        raise HTTPException(status_code=404, detail="Team account not found")
+    if payload.full_name is not None:
+        member.full_name = payload.full_name.strip()
+    if payload.phone is not None:
+        member.phone = payload.phone
+    if payload.is_active is not None:
+        member.is_active = payload.is_active
+    db.commit()
+    db.refresh(member)
+    return member
+
+
+@router.post("/staff/{staff_id}/password-reset", response_model=UserRead)
+def reset_staff_password(
+    staff_id: int,
+    payload: StaffPasswordReset,
+    _: Annotated[User, Depends(require_roles("admin"))],
+    db: Annotated[Session, Depends(get_db)],
+) -> User:
+    member = db.get(User, staff_id)
+    if member is None or member.role not in {"staff", "delivery"}:
+        raise HTTPException(status_code=404, detail="Staff account not found")
+    member.password_hash = hash_password(payload.password)
+    member.must_change_password = True
+    db.commit()
+    db.refresh(member)
+    return member

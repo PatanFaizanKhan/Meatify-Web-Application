@@ -25,6 +25,9 @@ import {
   uploadAdminCategoryImage,
   uploadAdminSubcategoryImage,
   uploadAdminProductImage,
+  resetAdminStaffPassword,
+  updateAdminCustomer,
+  updateAdminStaff,
 } from "./api";
 import PortalLogin from "./PortalLogin";
 import { categoryImageAltFor, categoryImageFor, categoryImageUrlFor } from "./categoryImages";
@@ -298,6 +301,30 @@ export default function AdminDashboard() {
       void queryClient.invalidateQueries({ queryKey: ["admin-staff"] });
     },
   });
+  const staffStatusChange = useMutation({
+    mutationFn: ({ id, isActive }: { id: number; isActive: boolean }) =>
+      updateAdminStaff(id, { is_active: isActive }),
+    onSuccess: () => {
+      setActionMessage("Team account status updated.");
+      void queryClient.invalidateQueries({ queryKey: ["admin-staff"] });
+    },
+  });
+  const staffPasswordReset = useMutation({
+    mutationFn: ({ id, password }: { id: number; password: string }) =>
+      resetAdminStaffPassword(id, password),
+    onSuccess: () => {
+      setActionMessage("Temporary password reset. The team member must change it at next login.");
+      void queryClient.invalidateQueries({ queryKey: ["admin-staff"] });
+    },
+  });
+  const customerStatusChange = useMutation({
+    mutationFn: ({ id, isActive }: { id: number; isActive: boolean }) =>
+      updateAdminCustomer(id, isActive),
+    onSuccess: () => {
+      setActionMessage("Customer account status updated.");
+      void queryClient.invalidateQueries({ queryKey: ["admin-customers"] });
+    },
+  });
 
   if (!authorized) {
     return (
@@ -340,7 +367,7 @@ export default function AdminDashboard() {
       {(dashboard.isError || orders.isError || areas.isError || inventory.isError || customers.isError || (isAdmin && staff.isError) || products.isError || categories.isError || subcategories.isError) && (
         <p className="portal-error" role="alert">Some operations data could not be loaded. Check access and try again.</p>
       )}
-      {statusChange.isError || saveArea.isError || removeArea.isError || stockChange.isError || deliveryAssignment.isError || staffChange.isError || productChange.isError || imageChange.isError || imageUpload.isError || imageRemove.isError || categoryChange.isError || categoryImageUpload.isError || subcategoryChange.isError || subcategoryImageUpload.isError
+      {statusChange.isError || saveArea.isError || removeArea.isError || stockChange.isError || deliveryAssignment.isError || staffChange.isError || staffStatusChange.isError || staffPasswordReset.isError || customerStatusChange.isError || productChange.isError || imageChange.isError || imageUpload.isError || imageRemove.isError || categoryChange.isError || categoryImageUpload.isError || subcategoryChange.isError || subcategoryImageUpload.isError
         ? <p className="portal-error" role="alert">That operation failed. Confirm permissions and values, then retry.</p>
         : null}
 
@@ -356,6 +383,11 @@ export default function AdminDashboard() {
               <article><span>Today's revenue</span><strong>{money(dashboard.data.today_revenue_paise)}</strong></article>
               <article><span>Pending orders</span><strong>{dashboard.data.pending_orders}</strong></article>
               <article><span>Completed orders</span><strong>{dashboard.data.completed_orders}</strong></article>
+              <article><span>Confirmed</span><strong>{dashboard.data.confirmed_orders ?? 0}</strong></article>
+              <article><span>Processing</span><strong>{dashboard.data.processing_orders ?? 0}</strong></article>
+              <article><span>Out for delivery</span><strong>{dashboard.data.out_for_delivery_orders ?? 0}</strong></article>
+              <article><span>Delivered</span><strong>{dashboard.data.delivered_orders ?? 0}</strong></article>
+              <article><span>Cancelled</span><strong>{dashboard.data.cancelled_orders ?? 0}</strong></article>
               <article><span>Open orders</span><strong>{dashboard.data.open_orders}</strong></article>
               <article><span>Low-stock products</span><strong>{dashboard.data.low_stock}</strong></article>
             </>
@@ -742,9 +774,17 @@ export default function AdminDashboard() {
           <h2>Customers</h2>
           {customers.isPending ? <p role="status">Loading customers...</p> : (
             <div className="portal-table-wrap"><table className="portal-table">
-              <thead><tr><th>Name</th><th>Email</th><th>Phone</th><th>Account role</th></tr></thead>
+              <thead><tr><th>Name</th><th>Email</th><th>Phone</th><th>Status</th><th>Actions</th></tr></thead>
               <tbody>{customers.data?.map((customer) => (
-                <tr key={customer.id}><td>{customer.full_name}</td><td>{customer.email}</td><td>{customer.phone || "—"}</td><td>{customer.role}</td></tr>
+                <tr key={customer.id}>
+                  <td>{customer.full_name}</td><td>{customer.email}</td><td>{customer.phone || "—"}</td>
+                  <td><span className="status-pill">{customer.is_active === false ? "inactive" : "active"}</span></td>
+                  <td><button className="outline-button" disabled={customerStatusChange.isPending} onClick={() => {
+                    if (window.confirm(`${customer.is_active === false ? "Activate" : "Deactivate"} ${customer.full_name}?`)) {
+                      customerStatusChange.mutate({ id: customer.id, isActive: customer.is_active === false });
+                    }
+                  }}>{customer.is_active === false ? "Activate" : "Deactivate"}</button></td>
+                </tr>
               ))}</tbody>
             </table></div>
           )}
@@ -778,9 +818,26 @@ export default function AdminDashboard() {
           </form>
           {staff.isPending ? <p role="status">Loading team...</p> : (
             <div className="portal-table-wrap"><table className="portal-table">
-              <thead><tr><th>Name</th><th>Email</th><th>Phone</th><th>Role</th></tr></thead>
+              <thead><tr><th>Name</th><th>Email</th><th>Phone</th><th>Role</th><th>Status / actions</th></tr></thead>
               <tbody>{staff.data?.map((member) => (
-                <tr key={member.id}><td>{member.full_name}</td><td>{member.email}</td><td>{member.phone || "—"}</td><td>{member.role === "delivery" ? "Delivery partner" : "Operations staff"}</td></tr>
+                <tr key={member.id}>
+                  <td>{member.full_name}</td><td>{member.email}</td><td>{member.phone || "—"}</td>
+                  <td>{member.role === "delivery" ? "Delivery partner" : "Operations staff"}</td>
+                  <td>
+                    <span className="status-pill">{member.is_active === false ? "inactive" : "active"}</span>
+                    <div className="portal-row-actions">
+                      <button className="outline-button" disabled={staffStatusChange.isPending} onClick={() => {
+                        if (window.confirm(`${member.is_active === false ? "Activate" : "Deactivate"} ${member.full_name}?`)) {
+                          staffStatusChange.mutate({ id: member.id, isActive: member.is_active === false });
+                        }
+                      }}>{member.is_active === false ? "Activate" : "Deactivate"}</button>
+                      {member.role === "delivery" && <button className="outline-button" disabled={staffPasswordReset.isPending} onClick={() => {
+                        const password = window.prompt("Enter a secure temporary password (12+ characters)");
+                        if (password) staffPasswordReset.mutate({ id: member.id, password });
+                      }}>Reset password</button>}
+                    </div>
+                  </td>
+                </tr>
               ))}</tbody>
             </table></div>
           )}

@@ -96,7 +96,7 @@ def test_delivery_partner_can_accept_and_complete_only_assigned_jobs(client, db_
     delivered = client.patch(
         f"/api/v1/delivery/assignments/{delivery_id}/status",
         headers=partner_headers,
-        json={"status": "delivered"},
+        json={"status": "delivered", "cod_collected": True},
     )
     assert delivered.status_code == 200
     assert delivered.json()["order"]["payment_status"] == "paid"

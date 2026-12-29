@@ -21,6 +21,7 @@ export default function PortalLogin({ title, allowedRoles, onAuthenticated }: Pr
   const [busy, setBusy] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [showNewPassword, setShowNewPassword] = useState(false);
+  const [forgotPassword, setForgotPassword] = useState(false);
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -99,6 +100,14 @@ export default function PortalLogin({ title, allowedRoles, onAuthenticated }: Pr
           <button className="primary-button" disabled={busy}>{busy ? "Updating password..." : "Change password"}</button>
         </form>
       ) : (
+        <>
+        {forgotPassword ? (
+          <section className="portal-empty" role="status">
+            <h2>Password reset</h2>
+            <p>Contact your MEATIFY administrator to reset or activate your account. Password reset links are not sent by the storefront.</p>
+            <button type="button" className="outline-button" onClick={() => setForgotPassword(false)}>Back to sign in</button>
+          </section>
+        ) : (
         <form onSubmit={submit}>
           <label>Email<input type="email" autoComplete="username" value={email} onChange={(event) => setEmail(event.target.value)} required /></label>
           <label>Password
@@ -111,7 +120,10 @@ export default function PortalLogin({ title, allowedRoles, onAuthenticated }: Pr
           </label>
           {message && <p className="portal-error" role="alert">{message}</p>}
           <button className="primary-button" disabled={busy}>{busy ? "Signing in..." : "Sign in"}</button>
+          <button type="button" className="portal-forgot" onClick={() => setForgotPassword(true)}>Forgot password?</button>
         </form>
+        )}
+        </>
       )}
       <a className="portal-return" href="/">Return to shop</a>
     </section>
