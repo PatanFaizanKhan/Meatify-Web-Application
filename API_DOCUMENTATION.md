@@ -28,8 +28,8 @@ Accepts a six-digit PIN code. Optional `subtotal_paise` (non-negative, default `
 
 ## Authentication
 
-- `POST /api/v1/auth/register` creates a customer account from a name, email and password, and returns a bearer token.
-- `POST /api/v1/auth/login` authenticates with email and password and returns a bearer token.
+- `POST /api/v1/auth/register` creates a customer account from a name, email, phone number and password, and returns a bearer token.
+- `POST /api/v1/auth/login` authenticates customers with phone number and password; Admin and delivery portal accounts continue to use email and password. It returns a bearer token.
 - `POST /api/v1/auth/password/reset/request` accepts an email and returns a generic `202` response. For an active customer or Admin, the backend sends a single-use reset link that expires after 30 minutes. SMTP must be configured; delivery failures are logged without disclosing whether the email belongs to an account.
 - `POST /api/v1/auth/password/reset/confirm` accepts `token` and `new_password`, updates the eligible account password, consumes the token, revokes prior access tokens, and returns a new bearer token.
 - `POST /api/v1/auth/password/change` changes the authenticated account password and revokes existing access tokens.
@@ -37,7 +37,7 @@ Accepts a six-digit PIN code. Optional `subtotal_paise` (non-negative, default `
 - `PATCH /api/v1/auth/me` updates an authenticated customer's display name; account email is not editable through this endpoint.
 - `GET` and `POST /api/v1/auth/addresses` list and create the current customer's addresses; `DELETE /api/v1/auth/addresses/{address_id}` removes an owned address.
 
-Customer accounts use email/password. A phone number is collected as delivery contact information on the address, not as a login credential. Admin and delivery portal authentication also remains email/password.
+Customer accounts use phone number/password. The email remains the account email for password recovery. Admin and delivery portal authentication remains email/password.
 
 Send authenticated requests with `Authorization: Bearer <access_token>`.
 

@@ -136,7 +136,7 @@ describe("customer and staff portals", () => {
     mocks.cancelOrder.mockResolvedValue({ ...order, status: "cancelled" });
 
     renderPortal(<AccountPage />);
-    fireEvent.change(screen.getByLabelText("Email"), { target: { value: customerSession.user.email } });
+    fireEvent.change(screen.getByLabelText("Phone number"), { target: { value: customerSession.user.phone } });
     fireEvent.change(screen.getByLabelText("Password"), { target: { value: "Correct1!" } });
     fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
 
@@ -160,15 +160,64 @@ describe("customer and staff portals", () => {
     );
 
     expect(screen.getByRole("heading", { name: "Freshness, delivered." })).toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText("Email"), { target: { value: customerSession.user.email } });
+    fireEvent.change(screen.getByLabelText("Phone number"), { target: { value: customerSession.user.phone } });
     fireEvent.change(screen.getByLabelText("Password"), { target: { value: "old" } });
     fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
 
     expect(await screen.findByText("Order history destination")).toBeInTheDocument();
     expect(mocks.loginCustomer).toHaveBeenCalledWith({
-      email: customerSession.user.email,
+      phone: customerSession.user.phone,
       password: "old",
     });
+  });
+
+  it("collects a phone number and confirms the password during customer registration", async () => {
+    mocks.registerCustomer.mockResolvedValue(customerSession);
+    renderPortal(
+      <MemoryRouter initialEntries={["/login"]}>
+        <Routes>
+          <Route path="/login" element={<CustomerLoginPage />} />
+          <Route path="/account" element={<p>Order history destination</p>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "New to MEATIFY? Create an account" }));
+    fireEvent.change(screen.getByLabelText("Full name"), { target: { value: "MEATIFY Customer" } });
+    fireEvent.change(screen.getByLabelText("Email"), { target: { value: customerSession.user.email } });
+    fireEvent.change(screen.getByLabelText("Phone number"), { target: { value: customerSession.user.phone } });
+    fireEvent.change(screen.getByLabelText("Create password"), { target: { value: "StrongPassword10!" } });
+    fireEvent.change(screen.getByLabelText("Confirm password"), { target: { value: "StrongPassword10!" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create account" }));
+
+    expect(await screen.findByText("Order history destination")).toBeInTheDocument();
+    expect(mocks.registerCustomer).toHaveBeenCalledWith({
+      full_name: "MEATIFY Customer",
+      email: customerSession.user.email,
+      phone: customerSession.user.phone,
+      password: "StrongPassword10!",
+    });
+  });
+
+  it("does not submit customer registration when the password confirmation differs", async () => {
+    renderPortal(
+      <MemoryRouter initialEntries={["/login"]}>
+        <Routes>
+          <Route path="/login" element={<CustomerLoginPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "New to MEATIFY? Create an account" }));
+    fireEvent.change(screen.getByLabelText("Full name"), { target: { value: "MEATIFY Customer" } });
+    fireEvent.change(screen.getByLabelText("Email"), { target: { value: customerSession.user.email } });
+    fireEvent.change(screen.getByLabelText("Phone number"), { target: { value: customerSession.user.phone } });
+    fireEvent.change(screen.getByLabelText("Create password"), { target: { value: "StrongPassword10!" } });
+    fireEvent.change(screen.getByLabelText("Confirm password"), { target: { value: "DifferentPassword10!" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create account" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("The passwords do not match.");
+    expect(mocks.registerCustomer).not.toHaveBeenCalled();
   });
 
   it("requests customer password recovery without exposing account existence", async () => {
@@ -346,7 +395,9 @@ describe("customer and staff portals", () => {
     fireEvent.click(screen.getByRole("button", { name: "New to MEATIFY? Create an account" }));
     fireEvent.change(screen.getByLabelText("Full name"), { target: { value: "MEATIFY Customer" } });
     fireEvent.change(screen.getByLabelText("Email"), { target: { value: customerSession.user.email } });
-    fireEvent.change(screen.getByLabelText("Password"), { target: { value: "weak" } });
+    fireEvent.change(screen.getByLabelText("Phone number"), { target: { value: customerSession.user.phone } });
+    fireEvent.change(screen.getByLabelText("Create password"), { target: { value: "weak" } });
+    fireEvent.change(screen.getByLabelText("Confirm password"), { target: { value: "weak" } });
     fireEvent.click(screen.getByRole("button", { name: "Create account" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(/at least 8 characters/);

@@ -37,6 +37,7 @@ def test_non_admin_cannot_list_or_create_team_accounts(client):
         "/api/v1/auth/register",
         json={
             "email": "customer@example.com",
+            "phone": "9876543210",
             "password": "CorrectHorseBattery9!",
             "full_name": "A Home Cook",
         },

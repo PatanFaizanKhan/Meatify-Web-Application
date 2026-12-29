@@ -12,6 +12,7 @@ def _register_customer(client):
         "/api/v1/auth/register",
         json={
             "email": "recovery@example.com",
+            "phone": "9876543210",
             "password": "CorrectHorseBattery9!",
             "full_name": "Recovery Customer",
         },
@@ -67,11 +68,11 @@ def test_password_reset_is_single_use_hashed_and_revokes_existing_sessions(
     ).status_code == 400
     assert client.post(
         "/api/v1/auth/login",
-        json={"email": "recovery@example.com", "password": "CorrectHorseBattery9!"},
+        json={"phone": "9876543210", "password": "CorrectHorseBattery9!"},
     ).status_code == 401
     assert client.post(
         "/api/v1/auth/login",
-        json={"email": "recovery@example.com", "password": "NewCorrectHorse10!"},
+        json={"phone": "9876543210", "password": "NewCorrectHorse10!"},
     ).status_code == 200
 
 

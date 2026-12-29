@@ -1,8 +1,9 @@
-def register_customer(client, email: str) -> dict[str, str]:
+def register_customer(client, email: str, phone: str = "9876543210") -> dict[str, str]:
     response = client.post(
         "/api/v1/auth/register",
         json={
             "email": email,
+            "phone": phone,
             "password": "CorrectHorse10!",
             "full_name": "Test Customer",
         },
@@ -30,7 +31,7 @@ def create_address(client, headers: dict[str, str]) -> int:
 
 
 def test_customer_can_update_profile_and_owned_address(client):
-    headers = register_customer(client, "profile@example.com")
+    headers = register_customer(client, "profile@example.com", "9876543210")
     address_id = create_address(client, headers)
 
     profile = client.patch(
@@ -62,7 +63,7 @@ def test_customer_can_update_profile_and_owned_address(client):
 
 def test_customer_cannot_update_another_users_address(client):
     owner_headers = register_customer(client, "owner@example.com")
-    other_headers = register_customer(client, "other@example.com")
+    other_headers = register_customer(client, "other@example.com", "9876543211")
     address_id = create_address(client, owner_headers)
 
     response = client.patch(
@@ -92,3 +93,36 @@ def test_profile_name_requires_non_whitespace_characters(client):
     )
 
     assert response.status_code == 422
+
+
+def test_registration_requires_unique_phone_and_customer_login_uses_phone(client):
+    registration = client.post(
+        "/api/v1/auth/register",
+        json={
+            "email": "phone-login@example.com",
+            "phone": "+919876543210",
+            "password": "CorrectHorse10!",
+            "full_name": "Phone Login",
+        },
+    )
+    assert registration.status_code == 201
+    assert registration.json()["user"]["phone"] == "+919876543210"
+
+    login = client.post(
+        "/api/v1/auth/login",
+        json={"phone": "+919876543210", "password": "CorrectHorse10!"},
+    )
+    assert login.status_code == 200
+    assert client.post(
+        "/api/v1/auth/login",
+        json={"email": "phone-login@example.com", "password": "CorrectHorse10!"},
+    ).status_code == 401
+    assert client.post(
+        "/api/v1/auth/register",
+        json={
+            "email": "duplicate-phone@example.com",
+            "phone": "+919876543210",
+            "password": "CorrectHorse10!",
+            "full_name": "Duplicate Phone",
+        },
+    ).status_code == 409

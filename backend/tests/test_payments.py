@@ -178,6 +178,7 @@ def test_payment_verify_requires_owner_and_valid_signature(client, monkeypatch):
         "/api/v1/auth/register",
         json={
             "email": "other@example.com",
+            "phone": "9876543211",
             "password": "CorrectHorseBattery9!",
             "full_name": "Another Customer",
         },

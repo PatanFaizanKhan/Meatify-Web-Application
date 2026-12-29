@@ -9,7 +9,7 @@ from email.message import EmailMessage
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
@@ -30,6 +30,7 @@ logger = logging.getLogger(__name__)
 
 class RegisterRequest(BaseModel):
     email: EmailStr
+    phone: str = Field(pattern=r"^\+?[0-9]{10,15}$")
     password: str = Field(min_length=8, max_length=128)
     full_name: str = Field(min_length=2, max_length=120)
 
@@ -37,6 +38,11 @@ class RegisterRequest(BaseModel):
     @classmethod
     def normalize_email(cls, value: str) -> str:
         return value.strip().lower()
+
+    @field_validator("phone", mode="before")
+    @classmethod
+    def normalize_phone(cls, value: object) -> object:
+        return value.strip() if isinstance(value, str) else value
 
     @field_validator("password")
     @classmethod
@@ -53,13 +59,25 @@ class RegisterRequest(BaseModel):
 
 
 class LoginRequest(BaseModel):
-    email: EmailStr
+    email: EmailStr | None = None
+    phone: str | None = Field(default=None, pattern=r"^\+?[0-9]{10,15}$")
     password: str = Field(min_length=1, max_length=128)
 
     @field_validator("email")
     @classmethod
-    def normalize_email(cls, value: str) -> str:
-        return value.strip().lower()
+    def normalize_email(cls, value: EmailStr | None) -> EmailStr | None:
+        return value.strip().lower() if value is not None else None
+
+    @field_validator("phone", mode="before")
+    @classmethod
+    def normalize_phone(cls, value: object) -> object:
+        return value.strip() if isinstance(value, str) else value
+
+    @model_validator(mode="after")
+    def require_one_login_identifier(self) -> "LoginRequest":
+        if (self.email is None) == (self.phone is None):
+            raise ValueError("Provide either an email address or phone number")
+        return self
 
 
 class PasswordChangeRequest(BaseModel):
@@ -157,8 +175,11 @@ class AddressRead(AddressCreate):
 def register(payload: RegisterRequest, db: Annotated[Session, Depends(get_db)]) -> TokenRead:
     if db.scalar(select(User.id).where(User.email == payload.email)):
         raise HTTPException(status_code=409, detail="An account with this email already exists")
+    if db.scalar(select(User.id).where(User.phone == payload.phone)):
+        raise HTTPException(status_code=409, detail="An account with this phone number already exists")
     user = User(
         email=payload.email,
+        phone=payload.phone,
         password_hash=hash_password(payload.password),
         full_name=payload.full_name.strip(),
     )
@@ -170,9 +191,18 @@ def register(payload: RegisterRequest, db: Annotated[Session, Depends(get_db)]) 
 
 @router.post("/login", response_model=TokenRead)
 def login(payload: LoginRequest, db: Annotated[Session, Depends(get_db)]) -> TokenRead:
-    user = db.scalar(select(User).where(User.email == payload.email, User.is_active.is_(True)))
+    if payload.phone is not None:
+        user = db.scalar(
+            select(User).where(User.phone == payload.phone, User.is_active.is_(True))
+        )
+    else:
+        user = db.scalar(
+            select(User).where(User.email == payload.email, User.is_active.is_(True))
+        )
+        if user is not None and user.role == "customer":
+            user = None
     if user is None or not verify_password(payload.password, user.password_hash):
-        raise HTTPException(status_code=401, detail="Email or password is incorrect")
+        raise HTTPException(status_code=401, detail="Login identifier or password is incorrect")
     return TokenRead(access_token=create_access_token(user), user=user)
 
 

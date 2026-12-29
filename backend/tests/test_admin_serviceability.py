@@ -50,6 +50,7 @@ def test_customer_cannot_manage_delivery_areas(client):
         "/api/v1/auth/register",
         json={
             "email": "customer@example.com",
+            "phone": "9876543210",
             "password": "CorrectHorseBattery9!",
             "full_name": "A Home Cook",
         },
@@ -73,6 +74,7 @@ def test_admin_cannot_delete_area_with_order_history(client, admin_headers):
         "/api/v1/auth/register",
         json={
             "email": "order@example.com",
+            "phone": "9876543211",
             "password": "CorrectHorseBattery9!",
             "full_name": "A Home Cook",
         },

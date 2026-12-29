@@ -3,6 +3,7 @@ def test_order_timeline_tracks_staff_updates_and_enforces_ownership(client, admi
         "/api/v1/auth/register",
         json={
             "email": "tracking@example.com",
+            "phone": "9876543210",
             "password": "CorrectHorseBattery9!",
             "full_name": "Tracking Customer",
         },
@@ -49,6 +50,7 @@ def test_order_timeline_tracks_staff_updates_and_enforces_ownership(client, admi
         "/api/v1/auth/register",
         json={
             "email": "other-tracking@example.com",
+            "phone": "9876543211",
             "password": "CorrectHorseBattery9!",
             "full_name": "Other Customer",
         },

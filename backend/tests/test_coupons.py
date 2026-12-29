@@ -10,6 +10,7 @@ def register_customer(client):
         "/api/v1/auth/register",
         json={
             "email": "coupon-customer@example.com",
+            "phone": "9876543210",
             "password": "CorrectHorseBattery9!",
             "full_name": "Coupon Customer",
         },

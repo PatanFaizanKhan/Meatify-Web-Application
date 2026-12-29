@@ -235,6 +235,7 @@ export async function checkServiceability(
 
 export async function registerCustomer(payload: {
   email: string;
+  phone: string;
   password: string;
   full_name: string;
 }): Promise<AuthSession> {
@@ -242,10 +243,11 @@ export async function registerCustomer(payload: {
   return data;
 }
 
-export async function loginCustomer(payload: {
-  email: string;
-  password: string;
-}): Promise<AuthSession> {
+export async function loginCustomer(
+  payload:
+    | { email: string; phone?: never; password: string }
+    | { phone: string; email?: never; password: string },
+): Promise<AuthSession> {
   const { data } = await api.post<AuthSession>("/api/v1/auth/login", payload);
   return data;
 }

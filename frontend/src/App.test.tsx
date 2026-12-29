@@ -202,7 +202,7 @@ describe("customer storefront", () => {
     vi.mocked(fetchCart).mockResolvedValue([
       { product_id: product.id, slug: product.slug, quantity: 2 },
     ]);
-    fireEvent.change(screen.getByLabelText("Email"), { target: { value: "customer@example.com" } });
+    fireEvent.change(screen.getByLabelText("Phone number"), { target: { value: "+919876543210" } });
     fireEvent.change(screen.getByLabelText("Password"), { target: { value: "Correct1!" } });
     fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
 
@@ -215,7 +215,7 @@ describe("customer storefront", () => {
     expect(fetchAddresses).toHaveBeenCalled();
     expect(fetchCart).toHaveBeenCalled();
     expect(loginCustomer).toHaveBeenCalledWith({
-      email: "customer@example.com",
+      phone: "+919876543210",
       password: "Correct1!",
     });
   });

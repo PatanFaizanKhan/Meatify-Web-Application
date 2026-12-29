@@ -3,6 +3,7 @@ def register_customer(client):
         "/api/v1/auth/register",
         json={
             "email": "cook@example.com",
+            "phone": "+919876543210",
             "password": "CorrectHorseBattery9!",
             "full_name": "A Home Cook",
         },
@@ -18,17 +19,17 @@ def test_registration_login_and_protected_profile(client):
     profile = client.get("/api/v1/auth/me", headers=headers)
     assert profile.status_code == 200
     assert profile.json()["email"] == "cook@example.com"
-    assert profile.json()["phone"] is None
+    assert profile.json()["phone"] == "+919876543210"
     assert "password_hash" not in profile.json()
 
     login = client.post(
         "/api/v1/auth/login",
-        json={"email": "COOK@example.com", "password": "CorrectHorseBattery9!"},
+        json={"phone": "+919876543210", "password": "CorrectHorseBattery9!"},
     )
     assert login.status_code == 200
     assert client.post(
         "/api/v1/auth/login",
-        json={"email": "cook@example.com", "password": "wrong-password"},
+        json={"phone": "+919876543210", "password": "wrong-password"},
     ).status_code == 401
 
 
@@ -236,7 +237,7 @@ def test_checkout_failure_preserves_the_server_cart(client, db_session):
     assert client.get("/api/v1/cart", headers=headers).json()["subtotal_paise"] == 57800
 
 
-def test_checkout_uses_delivery_phone_without_account_phone(client):
+def test_checkout_uses_account_phone_for_delivery_contact(client):
     token = register_customer(client)
     headers = {"Authorization": f"Bearer {token}"}
     address = client.post(
@@ -263,4 +264,4 @@ def test_checkout_uses_delivery_phone_without_account_phone(client):
 
     assert response.status_code == 201
     assert response.json()["order"]["delivery_phone"] == "+919876543210"
-    assert client.get("/api/v1/auth/me", headers=headers).json()["phone"] is None
+    assert client.get("/api/v1/auth/me", headers=headers).json()["phone"] == "+919876543210"
