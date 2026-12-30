@@ -47,6 +47,7 @@ const mocks = vi.hoisted(() => ({
   fetchOrders: vi.fn(),
   fetchWishlist: vi.fn(),
   loginCustomer: vi.fn(),
+  loginPortal: vi.fn(),
   markCustomerNotificationRead: vi.fn(),
   moderateProductReview: vi.fn(),
   reorderOrder: vi.fn(),
@@ -62,6 +63,7 @@ const mocks = vi.hoisted(() => ({
   setAdminOrderStatus: vi.fn(),
   submitProductReview: vi.fn(),
   updateCustomerProfile: vi.fn(),
+  updateAdminStaff: vi.fn(),
   updateDeliveryStatus: vi.fn(),
 }));
 
@@ -278,7 +280,7 @@ describe("customer and staff portals", () => {
 
   it("requests customer password recovery without exposing account existence", async () => {
     mocks.requestCustomerPasswordReset.mockResolvedValue({
-      message: "If an active customer or administrator account matches that email, password reset instructions will be sent.",
+      message: "If an active account matches that email, password reset instructions will be sent.",
     });
     renderPortal(
       <MemoryRouter initialEntries={["/login"]}>
@@ -292,7 +294,7 @@ describe("customer and staff portals", () => {
     fireEvent.change(screen.getByLabelText("Email"), { target: { value: customerSession.user.email } });
     fireEvent.click(screen.getByRole("button", { name: "Send reset link" }));
 
-    expect(await screen.findByRole("status")).toHaveTextContent("If an active customer or administrator account");
+    expect(await screen.findByRole("status")).toHaveTextContent("If an active account");
     expect(mocks.requestCustomerPasswordReset).toHaveBeenCalledWith(customerSession.user.email);
   });
 
@@ -320,7 +322,7 @@ describe("customer and staff portals", () => {
 
   it("offers the shared email reset flow on the Admin login page", async () => {
     mocks.requestCustomerPasswordReset.mockResolvedValue({
-      message: "If an active customer or administrator account matches that email, password reset instructions will be sent.",
+      message: "If an active account matches that email, password reset instructions will be sent.",
     });
 
     renderPortal(<AdminDashboard />, "/admin/login");
@@ -328,14 +330,14 @@ describe("customer and staff portals", () => {
     fireEvent.change(screen.getByLabelText("Email"), { target: { value: adminSession.user.email } });
     fireEvent.click(screen.getByRole("button", { name: "Send reset link" }));
 
-    expect(await screen.findByRole("status")).toHaveTextContent("If an active customer or administrator account");
+    expect(await screen.findByRole("status")).toHaveTextContent("If an active account");
     expect(mocks.requestCustomerPasswordReset).toHaveBeenCalledWith(adminSession.user.email);
   });
 
   it("rejects a Delivery account at the Admin login page", async () => {
-    mocks.loginCustomer.mockResolvedValue(deliverySession);
+    mocks.loginPortal.mockResolvedValue(deliverySession);
     renderPortal(<AdminDashboard />, "/admin/login");
-    fireEvent.change(screen.getByLabelText("Email"), { target: { value: deliverySession.user.email } });
+    fireEvent.change(screen.getByLabelText("Phone number"), { target: { value: deliverySession.user.phone } });
     fireEvent.change(screen.getByLabelText("Password"), { target: { value: "DeliveryPass9!" } });
     fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
 
@@ -344,7 +346,7 @@ describe("customer and staff portals", () => {
   });
 
   it("redirects an authenticated Admin from the login route to the dashboard", async () => {
-    mocks.loginCustomer.mockResolvedValue(adminSession);
+    mocks.loginPortal.mockResolvedValue(adminSession);
     mocks.fetchAdminSalesReport.mockResolvedValue([]);
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(
@@ -358,7 +360,7 @@ describe("customer and staff portals", () => {
       </QueryClientProvider>,
     );
 
-    fireEvent.change(screen.getByLabelText("Email"), { target: { value: adminSession.user.email } });
+    fireEvent.change(screen.getByLabelText("Phone number"), { target: { value: adminSession.user.phone } });
     fireEvent.change(screen.getByLabelText("Password"), { target: { value: "AdminPass9!" } });
     fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
 
@@ -387,7 +389,7 @@ describe("customer and staff portals", () => {
       ...adminSession,
       user: { ...adminSession.user, must_change_password: true },
     };
-    mocks.loginCustomer.mockResolvedValue(temporaryAdminSession);
+    mocks.loginPortal.mockResolvedValue(temporaryAdminSession);
     mocks.changeCustomerPassword.mockResolvedValue(adminSession);
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(
@@ -401,7 +403,7 @@ describe("customer and staff portals", () => {
       </QueryClientProvider>,
     );
 
-    fireEvent.change(screen.getByLabelText("Email"), { target: { value: adminSession.user.email } });
+    fireEvent.change(screen.getByLabelText("Phone number"), { target: { value: adminSession.user.phone } });
     fireEvent.change(screen.getByLabelText("Password"), { target: { value: "temporary-admin-password" } });
     fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
     expect(await screen.findByRole("heading", { name: "Set a new password" })).toBeInTheDocument();
@@ -425,12 +427,12 @@ describe("customer and staff portals", () => {
       ...deliverySession,
       user: { ...deliverySession.user, must_change_password: true },
     };
-    mocks.loginCustomer.mockResolvedValue(temporaryDeliverySession);
+    mocks.loginPortal.mockResolvedValue(temporaryDeliverySession);
     mocks.changeCustomerPassword.mockResolvedValue(deliverySession);
     mocks.fetchDeliveryAssignments.mockResolvedValue([]);
 
     renderPortal(<DeliveryPortal />);
-    fireEvent.change(screen.getByLabelText("Email"), { target: { value: deliverySession.user.email } });
+    fireEvent.change(screen.getByLabelText("Phone number"), { target: { value: deliverySession.user.phone } });
     fireEvent.change(screen.getByLabelText("Password"), { target: { value: "temporary" } });
     fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
 
@@ -461,7 +463,7 @@ describe("customer and staff portals", () => {
   });
 
   it("shows protected admin summary metrics", async () => {
-    mocks.loginCustomer.mockResolvedValue(adminSession);
+    mocks.loginPortal.mockResolvedValue(adminSession);
     mocks.fetchAdminDashboard.mockResolvedValue({
       products: 7,
       customers: 4,
@@ -490,6 +492,16 @@ describe("customer and staff portals", () => {
     mocks.fetchAdminSubcategories.mockResolvedValue([]);
     mocks.fetchAdminCategories.mockResolvedValue([{ id: 1, name: "Chicken", slug: "chicken", description: "" }]);
     mocks.fetchAdminProductImages.mockResolvedValue([]);
+    const existingDeliveryStaff = {
+      id: 38,
+      email: "existing-delivery@example.com",
+      full_name: "Existing Delivery Partner",
+      phone: null,
+      role: "delivery",
+      is_active: true,
+      must_change_password: false,
+    };
+    mocks.fetchAdminStaff.mockResolvedValue([existingDeliveryStaff]);
     mocks.fetchAdminReviews.mockResolvedValue([{
       id: 13,
       product_id: 1,
@@ -503,7 +515,7 @@ describe("customer and staff portals", () => {
     }]);
 
     renderPortal(<AdminDashboard />, "/admin/login");
-    fireEvent.change(screen.getByLabelText("Email"), { target: { value: adminSession.user.email } });
+    fireEvent.change(screen.getByLabelText("Phone number"), { target: { value: adminSession.user.phone } });
     fireEvent.change(screen.getByLabelText("Password"), { target: { value: "Correct1!" } });
     fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
 
@@ -517,6 +529,7 @@ describe("customer and staff portals", () => {
     fireEvent.change(screen.getByLabelText("Full name"), { target: { value: "Delivery Partner" } });
     fireEvent.change(screen.getByLabelText("Email"), { target: { value: "delivery@example.com" } });
     fireEvent.change(screen.getByLabelText("Temporary password"), { target: { value: "SecureTemporaryPass9!" } });
+    fireEvent.change(screen.getByLabelText("Phone number"), { target: { value: "9123456789" } });
     fireEvent.click(screen.getByRole("button", { name: "Create team account" }));
 
     await waitFor(() => {
@@ -524,10 +537,16 @@ describe("customer and staff portals", () => {
         full_name: "Delivery Partner",
         email: "delivery@example.com",
         password: "SecureTemporaryPass9!",
-        phone: null,
+        phone: "9123456789",
         role: "delivery",
       });
     });
+    mocks.updateAdminStaff.mockResolvedValue({ ...existingDeliveryStaff, phone: "9988776656" });
+    fireEvent.change(screen.getByLabelText("Phone number for Existing Delivery Partner"), {
+      target: { value: "9988776656" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save phone" }));
+    await waitFor(() => expect(mocks.updateAdminStaff).toHaveBeenCalledWith(38, { phone: "9988776656" }));
 
     mocks.saveAdminCoupon.mockResolvedValue({
       id: 5,
@@ -572,7 +591,7 @@ describe("customer and staff portals", () => {
   });
 
   it("lets a delivery partner progress only an assigned ready job", async () => {
-    mocks.loginCustomer.mockResolvedValue(deliverySession);
+    mocks.loginPortal.mockResolvedValue(deliverySession);
     mocks.fetchDeliveryAssignments
       .mockResolvedValueOnce([assignment])
       .mockResolvedValueOnce([{ ...assignment, status: "accepted" }])
@@ -584,7 +603,7 @@ describe("customer and staff portals", () => {
     });
 
     renderPortal(<DeliveryPortal />);
-    fireEvent.change(screen.getByLabelText("Email"), { target: { value: deliverySession.user.email } });
+    fireEvent.change(screen.getByLabelText("Phone number"), { target: { value: deliverySession.user.phone } });
     fireEvent.change(screen.getByLabelText("Password"), { target: { value: "Correct1!" } });
     fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
 

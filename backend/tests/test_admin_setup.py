@@ -29,6 +29,7 @@ def test_generated_admin_password_is_printed_once_and_requires_first_login_chang
     monkeypatch.setattr(admin_setup.sys, "stdout", output)
     monkeypatch.setattr(admin_setup.sys, "argv", ["admin_setup", "--generate-password"])
     monkeypatch.setenv("MEATIFY_INITIAL_ADMIN_EMAIL", "admin@meatify.in")
+    monkeypatch.setenv("MEATIFY_INITIAL_ADMIN_PHONE", "9988776611")
     monkeypatch.setenv("MEATIFY_INITIAL_ADMIN_NAME", "Meatify Administrator")
     monkeypatch.delenv("MEATIFY_INITIAL_ADMIN_PASSWORD", raising=False)
 
@@ -36,6 +37,7 @@ def test_generated_admin_password_is_printed_once_and_requires_first_login_chang
         admin_setup.main()
         match = re.search(r"Temporary password: (\S+)", output.getvalue())
         assert match is not None
+        assert "Phone number: 9988776611" in output.getvalue()
         password = match.group(1)
         assert len(password) >= 12
         assert re.search(r"[A-Z]", password)
@@ -48,6 +50,7 @@ def test_generated_admin_password_is_printed_once_and_requires_first_login_chang
             user = db.query(User).filter_by(email="admin@meatify.in").one()
             assert user.full_name == "Meatify Administrator"
             assert user.role == "admin"
+            assert user.phone == "9988776611"
             assert user.is_active is True
             assert user.must_change_password is True
             assert verify_password(password, user.password_hash)
@@ -111,6 +114,7 @@ def test_admin_setup_creates_and_explicitly_resets_password_without_duplicate_ac
     Base.metadata.create_all(bind=engine)
     monkeypatch.setattr(admin_setup, "SessionLocal", testing_session)
     monkeypatch.setenv("MEATIFY_INITIAL_ADMIN_EMAIL", "Meatify@example.com")
+    monkeypatch.setenv("MEATIFY_INITIAL_ADMIN_PHONE", "9988776611")
     monkeypatch.setenv("MEATIFY_INITIAL_ADMIN_PASSWORD", "FirstSecureAdminPass10!")
 
     try:

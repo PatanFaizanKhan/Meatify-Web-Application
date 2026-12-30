@@ -232,8 +232,10 @@ def test_seed_bootstraps_staff_accounts_idempotently_without_resetting_password(
     monkeypatch.setattr(seed_module, "SessionLocal", testing_session)
     monkeypatch.setenv("MEATIFY_INITIAL_ADMIN_EMAIL", " InitialAdmin@example.com ")
     monkeypatch.setenv("MEATIFY_INITIAL_ADMIN_PASSWORD", "SecureTemporaryPass9!")
+    monkeypatch.setenv("MEATIFY_INITIAL_ADMIN_PHONE", "9988776611")
     monkeypatch.setenv("MEATIFY_INITIAL_DELIVERY_EMAIL", "delivery@example.com")
     monkeypatch.setenv("MEATIFY_INITIAL_DELIVERY_PASSWORD", "SecureTemporaryPass8!")
+    monkeypatch.setenv("MEATIFY_INITIAL_DELIVERY_PHONE", "9988776622")
 
     try:
         seed_module.seed()
@@ -241,17 +243,24 @@ def test_seed_bootstraps_staff_accounts_idempotently_without_resetting_password(
             admin = db.query(User).filter_by(email="initialadmin@example.com").one()
             partner = db.query(User).filter_by(email="delivery@example.com").one()
             admin_hash = admin.password_hash
+            admin_token_version = admin.token_version
             assert admin.role == "admin"
+            assert admin.phone == "9988776611"
             assert admin.must_change_password is True
             assert admin_hash != "SecureTemporaryPass9!"
             assert verify_password("SecureTemporaryPass9!", admin_hash)
             assert partner.role == "delivery"
+            assert partner.phone == "9988776622"
             assert partner.must_change_password is True
 
         monkeypatch.setenv("MEATIFY_INITIAL_ADMIN_PASSWORD", "AnotherTemporaryPass10!")
+        monkeypatch.setenv("MEATIFY_INITIAL_ADMIN_PHONE", "9988776633")
         seed_module.seed()
         with testing_session() as db:
-            assert db.query(User).filter_by(email="initialadmin@example.com").one().password_hash == admin_hash
+            admin = db.query(User).filter_by(email="initialadmin@example.com").one()
+            assert admin.password_hash == admin_hash
+            assert admin.phone == "9988776633"
+            assert admin.token_version == admin_token_version + 1
     finally:
         Base.metadata.drop_all(bind=engine)
         engine.dispose()

@@ -1,22 +1,23 @@
 import { useState } from "react";
 import { isAxiosError } from "axios";
-import { changeCustomerPassword, loginCustomer, requestCustomerPasswordReset } from "./api";
+import { changeCustomerPassword, loginPortal, requestCustomerPasswordReset } from "./api";
 import { Eye, EyeOff } from "lucide-react";
 import { saveSession } from "./session";
-import type { User } from "./types";
+import type { AuthSession, User } from "./types";
 
 interface Props {
   title: string;
-  allowedRoles: string[];
+  expectedRole: "admin" | "delivery";
   onAuthenticated: (user: User) => void;
 }
 
-export default function PortalLogin({ title, allowedRoles, onAuthenticated }: Props) {
+export default function PortalLogin({ title, expectedRole, onAuthenticated }: Props) {
+  const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
-  const [temporarySession, setTemporarySession] = useState<Awaited<ReturnType<typeof loginCustomer>> | null>(null);
+  const [temporarySession, setTemporarySession] = useState<AuthSession | null>(null);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
@@ -30,8 +31,8 @@ export default function PortalLogin({ title, allowedRoles, onAuthenticated }: Pr
     setBusy(true);
     setMessage("");
     try {
-      const session = await loginCustomer({ email, password });
-      if (!allowedRoles.includes(session.user.role)) {
+      const session = await loginPortal(expectedRole, { phone: phone.trim(), password });
+      if (session.user.role !== expectedRole) {
         setMessage("This account does not have permission to access this portal.");
         return;
       }
@@ -102,7 +103,7 @@ export default function PortalLogin({ title, allowedRoles, onAuthenticated }: Pr
     <section className="portal-login">
       <span className="eyebrow">MEATIFY SECURE ACCESS</span>
       <h1>{temporarySession ? "Set a new password" : title}</h1>
-      <p>{temporarySession ? "Choose a new password before using this portal." : "Sign in with your MEATIFY account to continue."}</p>
+      <p>{temporarySession ? "Choose a new password before using this portal." : "Sign in with your registered phone number and password."}</p>
       {temporarySession ? (
         <form onSubmit={changeTemporaryPassword}>
           <label>New password
@@ -125,7 +126,7 @@ export default function PortalLogin({ title, allowedRoles, onAuthenticated }: Pr
         {forgotPassword ? (
           <section className="portal-empty">
             <h2>Password reset</h2>
-            <p>Enter your account email and we’ll send a one-time password reset link.</p>
+            <p>Enter the email address registered to your account and we’ll send a one-time password reset link.</p>
             <form onSubmit={submitPasswordResetRequest}>
               <label>Email<input type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} required /></label>
               {resetMessage && <p className="portal-success" role="status">{resetMessage}</p>}
@@ -136,7 +137,7 @@ export default function PortalLogin({ title, allowedRoles, onAuthenticated }: Pr
           </section>
         ) : (
         <form onSubmit={submit}>
-          <label>Email<input type="email" autoComplete="username" value={email} onChange={(event) => setEmail(event.target.value)} required /></label>
+          <label>Phone number<input type="tel" autoComplete="username" value={phone} onChange={(event) => setPhone(event.target.value)} pattern="\+?[0-9]{10,15}" title="Enter 10 to 15 digits, optionally starting with +" required /></label>
           <label>Password
             <div className="password-input-wrap">
               <input type={showPassword ? "text" : "password"} autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} required />

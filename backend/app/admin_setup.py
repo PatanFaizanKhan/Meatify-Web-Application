@@ -32,7 +32,7 @@ def initialize_admin_account(
     *,
     reset_existing_password: bool = False,
     password_override: str | None = None,
-) -> Literal["created", "unchanged", "reset"]:
+) -> Literal["created", "unchanged", "phone_updated", "reset"]:
     with SessionLocal() as db:
         target_email = os.getenv("MEATIFY_INITIAL_ADMIN_EMAIL", "").strip().lower()
         if password_override is not None and target_email:
@@ -87,8 +87,15 @@ def main() -> None:
             password_override=password,
         )
         email = os.getenv("MEATIFY_INITIAL_ADMIN_EMAIL", "").strip().lower()
+        phone = os.getenv("MEATIFY_INITIAL_ADMIN_PHONE", "").strip()
+        if not phone:
+            with SessionLocal() as db:
+                configured_admin = db.scalar(
+                    select(User).where(User.email == email, User.role == "admin")
+                )
+                phone = configured_admin.phone if configured_admin is not None else ""
         print("Initial Admin credentials (shown once; store them securely):")
-        print(f"Email: {email}")
+        print(f"Phone number: {phone}")
         print(f"Temporary password: {password}")
         print(f"Account action: {action}")
         print("Change this password immediately after signing in.")
@@ -99,6 +106,7 @@ def main() -> None:
     messages = {
         "created": "Initial Admin account created; change its password at first sign-in.",
         "unchanged": "Initial Admin already exists; no account changes were made.",
+        "phone_updated": "Initial Admin phone number updated; existing password was preserved.",
         "reset": "Initial Admin password reset; change it at next sign-in.",
     }
     print(messages[action])

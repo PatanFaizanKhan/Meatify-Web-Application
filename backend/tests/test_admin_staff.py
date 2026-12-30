@@ -16,7 +16,7 @@ def test_admin_can_create_and_list_operations_and_delivery_accounts(client, admi
             "email": "delivery@example.com",
             "full_name": "Delivery Partner",
             "password": "SecureTemporaryPass8!",
-            "phone": "+919876543210",
+            "phone": "9988776601",
             "role": "delivery",
         },
     )
@@ -61,6 +61,7 @@ def test_non_admin_cannot_list_or_create_team_accounts(client):
 def test_staff_and_delivery_cannot_access_admin_apis(client, admin_headers):
     for role in ("staff", "delivery"):
         email = f"restricted-{role}@example.com"
+        phone = "9988776602" if role == "delivery" else None
         created = client.post(
             "/api/v1/admin/staff",
             headers=admin_headers,
@@ -68,15 +69,24 @@ def test_staff_and_delivery_cannot_access_admin_apis(client, admin_headers):
                 "email": email,
                 "full_name": f"Restricted {role.title()}",
                 "password": "SecureTemporaryPass9!",
+                "phone": phone,
                 "role": role,
             },
         )
         assert created.status_code == 201
 
-        login = client.post(
-            "/api/v1/auth/login",
-            json={"email": email, "password": "SecureTemporaryPass9!"},
-        )
+        if role == "staff":
+            assert client.post(
+                "/api/v1/auth/login",
+                json={"email": email, "password": "SecureTemporaryPass9!"},
+            ).status_code == 401
+            continue
+
+        login = client.post("/api/v1/auth/delivery/login", json={
+            "phone": phone,
+            "password": "SecureTemporaryPass9!",
+        })
+        assert login.status_code == 200
         temporary_headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
         changed = client.post(
             "/api/v1/auth/password/change",
@@ -106,19 +116,17 @@ def test_temporary_staff_password_requires_change_before_portal_access(client, a
             "email": "new-admin@example.com",
             "full_name": "New Admin",
             "password": "SecureTemporaryPass9!",
+            "phone": "9988776603",
             "role": "admin",
         },
     )
     assert created.status_code == 201
     assert created.json()["must_change_password"] is True
 
-    temporary_login = client.post(
-        "/api/v1/auth/login",
-        json={
-            "email": "new-admin@example.com",
-            "password": "SecureTemporaryPass9!",
-        },
-    )
+    temporary_login = client.post("/api/v1/auth/admin/login", json={
+        "phone": "9988776603",
+        "password": "SecureTemporaryPass9!",
+    })
     assert temporary_login.status_code == 200
     temporary_headers = {
         "Authorization": f"Bearer {temporary_login.json()['access_token']}",
@@ -142,17 +150,123 @@ def test_temporary_staff_password_requires_change_before_portal_access(client, a
     assert client.get("/api/v1/admin/dashboard", headers=new_headers).status_code == 200
     assert client.get("/api/v1/admin/dashboard", headers=temporary_headers).status_code == 401
 
-    assert client.post(
-        "/api/v1/auth/login",
+    assert client.post("/api/v1/auth/admin/login", json={
+        "phone": "9988776603",
+        "password": "SecureTemporaryPass9!",
+    }).status_code == 401
+    assert client.post("/api/v1/auth/admin/login", json={
+        "phone": "9988776603",
+        "password": "MyNewStrongPass10!",
+    }).status_code == 200
+    assert client.post("/api/v1/auth/login", json={
+        "email": "new-admin@example.com",
+        "password": "MyNewStrongPass10!",
+    }).status_code == 401
+
+
+def test_admin_and_delivery_logins_are_phone_based_and_role_scoped(client, admin_headers):
+    admin_phone = "9988776611"
+    delivery_phone = "9988776622"
+    for role, email, phone in (
+        ("admin", "phone-admin@example.com", admin_phone),
+        ("delivery", "phone-delivery@example.com", delivery_phone),
+    ):
+        created = client.post(
+            "/api/v1/admin/staff",
+            headers=admin_headers,
+            json={
+                "email": email,
+                "full_name": f"{role.title()} Account",
+                "password": "InitialSecurePass10!",
+                "phone": phone,
+                "role": role,
+            },
+        )
+        assert created.status_code == 201
+        assert "password_hash" not in created.json()
+
+    admin_login = client.post("/api/v1/auth/admin/login", json={
+        "phone": admin_phone,
+        "password": "InitialSecurePass10!",
+    })
+    delivery_login = client.post("/api/v1/auth/delivery/login", json={
+        "phone": delivery_phone,
+        "password": "InitialSecurePass10!",
+    })
+    assert admin_login.status_code == 200
+    assert admin_login.json()["user"]["role"] == "admin"
+    assert delivery_login.status_code == 200
+    assert delivery_login.json()["user"]["role"] == "delivery"
+
+    assert client.post("/api/v1/auth/delivery/login", json={
+        "phone": admin_phone,
+        "password": "InitialSecurePass10!",
+    }).status_code == 401
+    assert client.post("/api/v1/auth/admin/login", json={
+        "phone": delivery_phone,
+        "password": "InitialSecurePass10!",
+    }).status_code == 401
+    assert client.post("/api/v1/auth/admin/login", json={
+        "phone": admin_phone,
+        "password": "WrongPassword10!",
+    }).status_code == 401
+    assert client.post("/api/v1/auth/login", json={
+        "phone": admin_phone,
+        "password": "InitialSecurePass10!",
+    }).status_code == 401
+
+
+def test_staff_phone_is_required_and_unique_for_portal_accounts(client, admin_headers):
+    missing_phone = client.post(
+        "/api/v1/admin/staff",
+        headers=admin_headers,
         json={
-            "email": "new-admin@example.com",
+            "email": "missing-phone@example.com",
+            "full_name": "Missing Phone",
             "password": "SecureTemporaryPass9!",
+            "role": "delivery",
         },
-    ).status_code == 401
-    assert client.post(
-        "/api/v1/auth/login",
+    )
+    assert missing_phone.status_code == 422
+
+    first = client.post(
+        "/api/v1/admin/staff",
+        headers=admin_headers,
         json={
-            "email": "new-admin@example.com",
-            "password": "MyNewStrongPass10!",
+            "email": "phone-owner@example.com",
+            "full_name": "Phone Owner",
+            "password": "SecureTemporaryPass9!",
+            "phone": "9988776633",
+            "role": "delivery",
         },
-    ).status_code == 200
+    )
+    assert first.status_code == 201
+    duplicate = client.post(
+        "/api/v1/admin/staff",
+        headers=admin_headers,
+        json={
+            "email": "duplicate-phone@example.com",
+            "full_name": "Duplicate Phone",
+            "password": "SecureTemporaryPass9!",
+            "phone": "9988776633",
+            "role": "delivery",
+        },
+    )
+    assert duplicate.status_code == 409
+
+
+def test_customer_email_and_phone_authentication_remain_available(client):
+    registered = client.post("/api/v1/auth/register", json={
+        "email": "customer-login@example.com",
+        "phone": "9876543210",
+        "password": "CorrectHorseBattery9!",
+        "full_name": "Customer Login",
+        "role": "admin",
+    })
+    assert registered.status_code == 201
+    assert registered.json()["user"]["role"] == "customer"
+    for credentials in (
+        {"email": "customer-login@example.com", "password": "CorrectHorseBattery9!"},
+        {"phone": "9876543210", "password": "CorrectHorseBattery9!"},
+    ):
+        assert client.post("/api/v1/auth/login", json=credentials).status_code == 200

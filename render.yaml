@@ -20,11 +20,15 @@ services:
         generateValue: true
       - key: MEATIFY_INITIAL_ADMIN_EMAIL
         value: admin@meatify.in
+      - key: MEATIFY_INITIAL_ADMIN_PHONE
+        sync: false
       - key: MEATIFY_INITIAL_ADMIN_PASSWORD
         sync: false
       - key: MEATIFY_INITIAL_ADMIN_NAME
         value: Meatify Administrator
       - key: MEATIFY_INITIAL_DELIVERY_EMAIL
+        sync: false
+      - key: MEATIFY_INITIAL_DELIVERY_PHONE
         sync: false
       - key: MEATIFY_INITIAL_DELIVERY_PASSWORD
         sync: false

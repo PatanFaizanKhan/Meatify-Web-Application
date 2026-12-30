@@ -1,3 +1,4 @@
+import logging
 import os
 import re
 from typing import Literal
@@ -231,22 +232,24 @@ def _bootstrap_initial_account(
     *,
     reset_existing_password: bool = False,
     password_override: str | None = None,
-) -> Literal["unconfigured", "unchanged", "reset", "created"]:
+) -> Literal["unconfigured", "unchanged", "phone_updated", "reset", "created"]:
     email = os.getenv(f"{prefix}_EMAIL", "").strip().lower()
+    phone = os.getenv(f"{prefix}_PHONE", "").strip()
     password = (
         password_override
         if password_override is not None
         else os.getenv(f"{prefix}_PASSWORD", "")
     )
     full_name = os.getenv(f"{prefix}_NAME", default_name).strip()
-    configured = (bool(email), bool(password))
-    if not any(configured):
+    if not any((email, phone, password)):
         return "unconfigured"
-    if not all(configured):
-        raise RuntimeError(f"{prefix}_EMAIL and {prefix}_PASSWORD must both be configured")
+    if not email:
+        raise RuntimeError(f"{prefix}_EMAIL must be configured with staff account settings")
     if "@" not in email or any(character.isspace() for character in email):
         raise RuntimeError(f"{prefix}_EMAIL must be a valid email address")
-    if len(password) < 12:
+    if phone and not re.fullmatch(r"\+?[0-9]{10,15}", phone):
+        raise RuntimeError(f"{prefix}_PHONE must contain 10 to 15 digits, optionally starting with +")
+    if password and len(password) < 12:
         raise RuntimeError(f"{prefix}_PASSWORD must contain at least 12 characters")
     if not 2 <= len(full_name) <= 120:
         raise RuntimeError(f"{prefix}_NAME must contain between 2 and 120 characters")
@@ -259,15 +262,45 @@ def _bootstrap_initial_account(
             raise RuntimeError(
                 f"Configured initial {role} email is already used by an inactive or different-role account"
             )
+        phone_changed = False
+        if phone:
+            phone_owner = db.scalar(
+                select(User.id).where(User.phone == phone, User.id != user.id)
+            )
+            if phone_owner is not None:
+                raise RuntimeError(f"{prefix}_PHONE is already assigned to another account")
+            if user.phone != phone:
+                user.phone = phone
+                phone_changed = True
+        elif user.phone is None:
+            if reset_existing_password:
+                raise RuntimeError(f"{prefix}_PHONE is required before resetting an initial staff password")
+            logging.getLogger(__name__).warning(
+                "%s_PHONE is not configured; this initial staff account cannot use phone login",
+                prefix,
+            )
         if reset_existing_password:
+            if len(password) < 12:
+                raise RuntimeError(f"{prefix}_PASSWORD must contain at least 12 characters")
             user.password_hash = hash_password(password)
             user.must_change_password = True
             user.token_version += 1
             return "reset"
+        if phone_changed:
+            user.token_version += 1
+            return "phone_updated"
         return "unchanged"
+    if not phone:
+        raise RuntimeError(f"{prefix}_PHONE must be configured before creating an initial staff account")
+    if len(password) < 12:
+        raise RuntimeError(f"{prefix}_PASSWORD must contain at least 12 characters")
+    phone_owner = db.scalar(select(User.id).where(User.phone == phone))
+    if phone_owner is not None:
+        raise RuntimeError(f"{prefix}_PHONE is already assigned to another account")
     db.add(
         User(
             email=email,
+            phone=phone,
             password_hash=hash_password(password),
             full_name=full_name,
             role=role,

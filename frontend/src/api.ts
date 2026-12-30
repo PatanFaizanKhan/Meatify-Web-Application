@@ -267,6 +267,14 @@ export async function loginCustomer(
   return data;
 }
 
+export async function loginPortal(
+  role: "admin" | "delivery",
+  payload: { phone: string; password: string },
+): Promise<AuthSession> {
+  const { data } = await api.post<AuthSession>(`/api/v1/auth/${role}/login`, payload);
+  return data;
+}
+
 export async function changeCustomerPassword(payload: {
   current_password: string;
   new_password: string;

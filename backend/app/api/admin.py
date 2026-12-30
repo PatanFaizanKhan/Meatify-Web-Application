@@ -155,11 +155,27 @@ class StaffCreate(BaseModel):
     phone: str | None = Field(default=None, pattern=r"^\+?[0-9]{10,15}$")
     role: Literal["admin", "staff", "delivery"]
 
+    @field_validator("phone", mode="before")
+    @classmethod
+    def normalize_phone(cls, value: object) -> object:
+        return value.strip() if isinstance(value, str) else value
+
+    @model_validator(mode="after")
+    def require_portal_phone(self) -> "StaffCreate":
+        if self.role in {"admin", "delivery"} and not self.phone:
+            raise ValueError("A unique phone number is required for Admin and Delivery accounts")
+        return self
+
 
 class StaffUpdate(BaseModel):
     full_name: str | None = Field(default=None, min_length=2, max_length=120)
     phone: str | None = Field(default=None, pattern=r"^\+?[0-9]{10,15}$")
     is_active: bool | None = None
+
+    @field_validator("phone", mode="before")
+    @classmethod
+    def normalize_phone(cls, value: object) -> object:
+        return value.strip() if isinstance(value, str) else value
 
 
 class StaffPasswordReset(BaseModel):
@@ -1145,6 +1161,8 @@ def create_staff(
     email = str(payload.email).lower()
     if db.scalar(select(User.id).where(User.email == email)):
         raise HTTPException(status_code=409, detail="An account with this email already exists")
+    if payload.phone is not None and db.scalar(select(User.id).where(User.phone == payload.phone)):
+        raise HTTPException(status_code=409, detail="An account with this phone number already exists")
     user = User(
         email=email,
         full_name=payload.full_name,
@@ -1154,7 +1172,11 @@ def create_staff(
         must_change_password=True,
     )
     db.add(user)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="An account with this email or phone number already exists") from exc
     db.refresh(user)
     return user
 
@@ -1185,13 +1207,25 @@ def update_staff(
         raise HTTPException(status_code=404, detail="Team account not found")
     if payload.full_name is not None:
         member.full_name = payload.full_name.strip()
-    if payload.phone is not None:
+    phone_changed = payload.phone is not None and payload.phone != member.phone
+    if phone_changed:
+        phone_owner = db.scalar(
+            select(User.id).where(User.phone == payload.phone, User.id != member.id)
+        )
+        if phone_owner is not None:
+            raise HTTPException(status_code=409, detail="An account with this phone number already exists")
         member.phone = payload.phone
     if payload.is_active is not None:
         if member.is_active and not payload.is_active:
             member.token_version += 1
         member.is_active = payload.is_active
-    db.commit()
+    if phone_changed:
+        member.token_version += 1
+    try:
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="An account with this phone number already exists") from exc
     db.refresh(member)
     return member
 

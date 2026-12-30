@@ -122,7 +122,7 @@ def test_profile_name_requires_non_whitespace_characters(client):
     assert response.status_code == 422
 
 
-def test_registration_requires_unique_phone_and_customer_login_uses_phone(client):
+def test_registration_requires_unique_phone_and_customer_login_supports_phone_and_email(client):
     registration = client.post(
         "/api/v1/auth/register",
         json={
@@ -143,7 +143,7 @@ def test_registration_requires_unique_phone_and_customer_login_uses_phone(client
     assert client.post(
         "/api/v1/auth/login",
         json={"email": "phone-login@example.com", "password": "CorrectHorse10!"},
-    ).status_code == 401
+    ).status_code == 200
     assert client.post(
         "/api/v1/auth/register",
         json={

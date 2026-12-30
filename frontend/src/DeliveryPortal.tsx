@@ -42,7 +42,7 @@ export default function DeliveryPortal() {
       <main className="portal-page">
         <PortalLogin
           title="Delivery partner portal"
-          allowedRoles={["delivery"]}
+          expectedRole="delivery"
           onAuthenticated={setUser}
         />
       </main>

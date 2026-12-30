@@ -222,6 +222,7 @@ export default function AdminDashboard() {
   const [deltas, setDeltas] = useState<Record<number, string>>({});
   const [partnerIds, setPartnerIds] = useState<Record<number, string>>({});
   const [staffDraft, setStaffDraft] = useState<AdminStaffWrite>(emptyStaff);
+  const [staffPhoneDrafts, setStaffPhoneDrafts] = useState<Record<number, string>>({});
   const [actionMessage, setActionMessage] = useState("");
   const queryClient = useQueryClient();
   const authorized = user?.role === "admin";
@@ -422,6 +423,15 @@ export default function AdminDashboard() {
       void queryClient.invalidateQueries({ queryKey: ["admin-staff"] });
     },
   });
+  const staffPhoneChange = useMutation({
+    mutationFn: ({ id, phone }: { id: number; phone: string }) =>
+      updateAdminStaff(id, { phone }),
+    onSuccess: (member) => {
+      setStaffPhoneDrafts((current) => ({ ...current, [member.id]: member.phone ?? "" }));
+      setActionMessage("Team phone number updated.");
+      void queryClient.invalidateQueries({ queryKey: ["admin-staff"] });
+    },
+  });
   const staffPasswordReset = useMutation({
     mutationFn: ({ id, password }: { id: number; password: string }) =>
       resetAdminStaffPassword(id, password),
@@ -444,7 +454,7 @@ export default function AdminDashboard() {
       <main className="portal-page">
         <PortalLogin
           title="Admin login"
-          allowedRoles={["admin"]}
+          expectedRole="admin"
           onAuthenticated={setUser}
         />
       </main>
@@ -1041,6 +1051,9 @@ export default function AdminDashboard() {
         <section className="portal-section">
           <h2>Team access</h2>
           <p>Create staff and delivery accounts. Share passwords with team members through a secure channel.</p>
+          {(staffChange.isError || staffPhoneChange.isError) && (
+            <p className="portal-error" role="alert">Team account changes could not be saved. Check that the phone number is unique and try again.</p>
+          )}
           <form className="area-editor product-editor" onSubmit={(event) => {
             event.preventDefault();
             setActionMessage("");
@@ -1053,7 +1066,7 @@ export default function AdminDashboard() {
             <label>Full name<input value={staffDraft.full_name} onChange={(event) => setStaffDraft({ ...staffDraft, full_name: event.target.value })} minLength={2} maxLength={120} required /></label>
             <label>Email<input type="email" autoComplete="email" value={staffDraft.email} onChange={(event) => setStaffDraft({ ...staffDraft, email: event.target.value })} required /></label>
             <label>Temporary password<input type="password" autoComplete="new-password" value={staffDraft.password} onChange={(event) => setStaffDraft({ ...staffDraft, password: event.target.value })} minLength={12} maxLength={128} required /></label>
-            <label>Phone (optional)<input type="tel" value={staffDraft.phone ?? ""} onChange={(event) => setStaffDraft({ ...staffDraft, phone: event.target.value || null })} pattern="\+?[0-9]{10,15}" /></label>
+            <label>Phone number{staffDraft.role === "delivery" ? "" : " (optional)"}<input type="tel" value={staffDraft.phone ?? ""} onChange={(event) => setStaffDraft({ ...staffDraft, phone: event.target.value || null })} pattern="\+?[0-9]{10,15}" required={staffDraft.role === "delivery"} /></label>
             <label>Role<select value={staffDraft.role} onChange={(event) => {
               const role = event.target.value;
               if (role === "staff" || role === "delivery") setStaffDraft({ ...staffDraft, role });
@@ -1068,7 +1081,23 @@ export default function AdminDashboard() {
               <thead><tr><th>Name</th><th>Email</th><th>Phone</th><th>Role</th><th>Status / actions</th></tr></thead>
               <tbody>{staff.data?.map((member) => (
                 <tr key={member.id}>
-                  <td>{member.full_name}</td><td>{member.email}</td><td>{member.phone || "—"}</td>
+                  <td>{member.full_name}</td><td>{member.email}</td>
+                  <td>
+                    <div className="portal-row-actions">
+                      <input
+                        type="tel"
+                        aria-label={`Phone number for ${member.full_name}`}
+                        value={staffPhoneDrafts[member.id] ?? member.phone ?? ""}
+                        onChange={(event) => setStaffPhoneDrafts({ ...staffPhoneDrafts, [member.id]: event.target.value })}
+                        pattern="\+?[0-9]{10,15}"
+                      />
+                      <button
+                        className="outline-button"
+                        disabled={staffPhoneChange.isPending || !staffPhoneDrafts[member.id]?.trim() || staffPhoneDrafts[member.id] === member.phone}
+                        onClick={() => staffPhoneChange.mutate({ id: member.id, phone: staffPhoneDrafts[member.id].trim() })}
+                      >Save phone</button>
+                    </div>
+                  </td>
                   <td>{member.role === "delivery" ? "Delivery partner" : "Operations staff"}</td>
                   <td>
                     <span className="status-pill">{member.is_active === false ? "inactive" : "active"}</span>

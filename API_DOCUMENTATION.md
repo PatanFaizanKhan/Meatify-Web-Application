@@ -33,8 +33,10 @@ Accepts a six-digit PIN code. Optional `subtotal_paise` (non-negative, default `
 ## Authentication
 
 - `POST /api/v1/auth/register` creates a customer account from a name, email, phone number and password, and returns a bearer token.
-- `POST /api/v1/auth/login` authenticates customers with phone number and password; Admin and delivery portal accounts continue to use email and password. It returns a bearer token.
-- `POST /api/v1/auth/password/reset/request` accepts an email and returns a generic `202` response. For an active customer or Admin, the backend sends a single-use reset link that expires after 30 minutes. SMTP must be configured; delivery failures are logged without disclosing whether the email belongs to an account.
+- `POST /api/v1/auth/login` authenticates customer accounts with either their registered email or phone number and password. Staff roles cannot use this endpoint.
+- `POST /api/v1/auth/admin/login` authenticates only active Admin accounts using their registered phone number and password.
+- `POST /api/v1/auth/delivery/login` authenticates only active Delivery accounts using their registered phone number and password.
+- `POST /api/v1/auth/password/reset/request` accepts an email and returns a generic `202` response. For an active customer, Admin, or Delivery account, the backend sends a single-use reset link that expires after 30 minutes. SMTP must be configured; delivery failures are logged without disclosing whether the email belongs to an account.
 - `POST /api/v1/auth/password/reset/confirm` accepts `token` and `new_password`, updates the eligible account password, consumes the token, revokes prior access tokens, and returns a new bearer token.
 - `POST /api/v1/auth/password/change` changes the authenticated account password and revokes existing access tokens.
 - `GET /api/v1/auth/me` returns the authenticated profile.
@@ -42,7 +44,7 @@ Accepts a six-digit PIN code. Optional `subtotal_paise` (non-negative, default `
 - `GET` and `POST /api/v1/auth/addresses` list and create the current customer's addresses; `PATCH /api/v1/auth/addresses/{address_id}` updates an owned address.
 - `DELETE /api/v1/auth/addresses/{address_id}` removes an owned address if it is not referenced by an order; a referenced address returns `409` to preserve order history.
 
-Customer accounts use phone number/password. The email remains the account email for password recovery. Admin and delivery portal authentication remains email/password.
+Customer accounts can use their registered phone number or email with a password. Admin and Delivery portals use separate phone/password endpoints; an Admin credential cannot authenticate through the Delivery endpoint, and a Delivery credential cannot authenticate through the Admin endpoint. Email remains the staff account recovery address.
 
 Send authenticated requests with `Authorization: Bearer <access_token>`.
 
@@ -79,6 +81,8 @@ Admins can review submissions through `GET /api/v1/admin/reviews` (optional `rev
 Admin routes are under `/api/v1/admin`; delivery-partner routes are under `/api/v1/delivery`. Every Admin endpoint requires an active `admin` role bearer token; staff, delivery, and customer tokens are rejected. See the interactive OpenAPI specification for request and response schemas.
 
 - `GET /api/v1/admin/products` lists active and inactive SKUs (admins only).
+- `POST /api/v1/admin/staff` creates a team account. Admin and Delivery roles require a unique registered phone number and a temporary password of at least 12 characters; the password is hashed and the account must change it before using protected APIs.
+- `PATCH /api/v1/admin/staff/{staff_id}` can update a staff phone number; a phone already assigned to another account returns `409` and changing the phone revokes active sessions.
 - `GET /api/v1/admin/reports/sales?days=30` returns daily order counts, paid-order counts, and paid revenue in Asia/Kolkata time. `days` is optional and limited to 7–365.
 - `POST /api/v1/admin/products` and `PATCH /api/v1/admin/products/{product_id}` create or update an SKU (admin-only), including category, subcategory, variation group, unit/package, selling and optional compare-at prices in paise, primary image URL, display order and enabled state. An enabled SKU requires a positive configured price; a compare-at price must be greater than the selling price.
 - `DELETE /api/v1/admin/products/{product_id}` removes an SKU from the storefront by deactivating it; its product ID and order history are retained.

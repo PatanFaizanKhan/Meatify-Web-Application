@@ -80,6 +80,16 @@ class LoginRequest(BaseModel):
         return self
 
 
+class StaffLoginRequest(BaseModel):
+    phone: str = Field(pattern=r"^\+?[0-9]{10,15}$")
+    password: str = Field(min_length=1, max_length=128)
+
+    @field_validator("phone", mode="before")
+    @classmethod
+    def normalize_phone(cls, value: object) -> object:
+        return value.strip() if isinstance(value, str) else value
+
+
 class PasswordChangeRequest(BaseModel):
     current_password: str = Field(min_length=1, max_length=128)
     new_password: str = Field(min_length=8, max_length=128)
@@ -193,17 +203,56 @@ def register(payload: RegisterRequest, db: Annotated[Session, Depends(get_db)]) 
 def login(payload: LoginRequest, db: Annotated[Session, Depends(get_db)]) -> TokenRead:
     if payload.phone is not None:
         user = db.scalar(
-            select(User).where(User.phone == payload.phone, User.is_active.is_(True))
+            select(User).where(
+                User.phone == payload.phone,
+                User.role == "customer",
+                User.is_active.is_(True),
+            )
         )
     else:
         user = db.scalar(
-            select(User).where(User.email == payload.email, User.is_active.is_(True))
+            select(User).where(
+                User.email == payload.email,
+                User.role == "customer",
+                User.is_active.is_(True),
+            )
         )
-        if user is not None and user.role == "customer":
-            user = None
     if user is None or not verify_password(payload.password, user.password_hash):
         raise HTTPException(status_code=401, detail="Login identifier or password is incorrect")
     return TokenRead(access_token=create_access_token(user), user=user)
+
+
+def _login_staff(
+    payload: StaffLoginRequest,
+    role: str,
+    db: Session,
+) -> TokenRead:
+    user = db.scalar(
+        select(User).where(
+            User.phone == payload.phone,
+            User.role == role,
+            User.is_active.is_(True),
+        )
+    )
+    if user is None or not verify_password(payload.password, user.password_hash):
+        raise HTTPException(status_code=401, detail="Phone number or password is incorrect")
+    return TokenRead(access_token=create_access_token(user), user=user)
+
+
+@router.post("/admin/login", response_model=TokenRead)
+def admin_login(
+    payload: StaffLoginRequest,
+    db: Annotated[Session, Depends(get_db)],
+) -> TokenRead:
+    return _login_staff(payload, "admin", db)
+
+
+@router.post("/delivery/login", response_model=TokenRead)
+def delivery_login(
+    payload: StaffLoginRequest,
+    db: Annotated[Session, Depends(get_db)],
+) -> TokenRead:
+    return _login_staff(payload, "delivery", db)
 
 
 def _send_password_reset_email(recipient: str, reset_url: str) -> None:
@@ -251,7 +300,7 @@ def request_password_reset(
     user = db.scalar(
         select(User).where(
             User.email == payload.email,
-            User.role.in_(["customer", "admin"]),
+            User.role.in_(["customer", "admin", "delivery"]),
             User.is_active.is_(True),
         )
     )
@@ -286,7 +335,7 @@ def request_password_reset(
                 type(error).__name__,
             )
     return {
-        "message": "If an active customer or administrator account matches that email, password reset instructions will be sent."
+        "message": "If an active account matches that email, password reset instructions will be sent."
     }
 
 
@@ -309,7 +358,7 @@ def confirm_password_reset(
     user = db.scalar(
         select(User).where(
             User.id == reset_token.user_id,
-            User.role.in_(["customer", "admin"]),
+            User.role.in_(["customer", "admin", "delivery"]),
             User.is_active.is_(True),
         )
     )
