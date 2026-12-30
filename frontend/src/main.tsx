@@ -7,6 +7,7 @@ import App from "./App";
 import CustomerLoginPage from "./CustomerLoginPage";
 import CustomerPasswordResetPage from "./CustomerPasswordResetPage";
 import DeliveryPortal from "./DeliveryPortal";
+import FooterInfoPage from "./FooterInfoPage";
 import OrdersPage from "./OrdersPage";
 import ProductDetailsPage from "./ProductDetailsPage";
 import "./styles.css";
@@ -24,6 +25,7 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
           <Route path="/login" element={<CustomerLoginPage />} />
           <Route path="/reset-password" element={<CustomerPasswordResetPage />} />
           <Route path="/account" element={<OrdersPage />} />
+          <Route path="/information/:slug" element={<FooterInfoPage />} />
           <Route path="/products/:slug" element={<ProductDetailsPage />} />
           <Route path="/admin" element={<AdminDashboard />} />
           <Route path="/delivery" element={<DeliveryPortal />} />

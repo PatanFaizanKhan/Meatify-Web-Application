@@ -114,10 +114,26 @@ function renderApp() {
 }
 
 describe("customer storefront", () => {
+  it("renders footer links to real storefront sections and preserves staff portals", async () => {
+    renderApp();
+
+    expect(screen.getByRole("contentinfo")).toHaveAttribute("id", "footer");
+    expect(screen.getByRole("link", { name: "About Us" })).toHaveAttribute("href", "/#about");
+    expect(screen.getByRole("link", { name: "Our Story" })).toHaveAttribute("href", "/#story");
+    expect(screen.getByRole("link", { name: "Our Promise" })).toHaveAttribute("href", "/#promise");
+    expect(screen.getByRole("link", { name: "Why Choose Meatify?" })).toHaveAttribute("href", "/#why");
+    expect(document.getElementById("about")).toBeInTheDocument();
+    expect(document.getElementById("story")).toBeInTheDocument();
+    expect(document.getElementById("promise")).toBeInTheDocument();
+    expect(document.getElementById("why")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Admin portal" })).toHaveAttribute("href", "/admin");
+    expect(screen.getByRole("link", { name: "Delivery portal" })).toHaveAttribute("href", "/delivery");
+  });
+
   it("keeps the brand and shopping controls visible with intuitive navigation", async () => {
     renderApp();
 
-    const brand = screen.getByRole("link", { name: "MEATIFY home" });
+    const brand = screen.getAllByRole("link", { name: "MEATIFY home" })[0];
     const headerInner = document.querySelector(".header-inner");
     const deliveryButton = screen.getByRole("button", { name: "Choose your area" });
 

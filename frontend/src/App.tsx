@@ -4,6 +4,7 @@ import { isAxiosError } from "axios";
 import { useLocation, useNavigate } from "react-router-dom";
 import CheckoutPanel from "./CheckoutPanel";
 import DeliveryQuote from "./DeliveryQuote";
+import SiteFooter from "./SiteFooter";
 import {
   ArrowDown,
   ArrowRight,
@@ -954,7 +955,7 @@ function App() {
           onAdd={addToCart}
         />
 
-        <section className="why-meatify" aria-label="Why MEATIFY is different">
+        <section className="why-meatify" id="why" aria-label="Why MEATIFY is different">
           <div className="spotlight-head">
             <div>
               <div className="eyebrow"><span className="eyebrow-line" /> THE MEATIFY DIFFERENCE</div>
@@ -986,9 +987,9 @@ function App() {
           </div>
         </section>
 
-        <section className="story-banner">
+        <section className="story-banner" id="about">
           <div className="story-image" />
-          <div className="story-copy">
+          <div className="story-copy" id="story">
             <div className="eyebrow"><span className="eyebrow-line" /> A LITTLE MORE CARE</div>
             <h2>From the source.<br />With <em>goodness.</em></h2>
             <p>Great meals begin long before the kitchen. We work with trusted partners, take care with every cut, and never compromise on freshness.</p>
@@ -1004,15 +1005,7 @@ function App() {
         </section>
       </main>
 
-      <footer id="footer">
-        <a className="brand footer-brand" href="#"><img className="brand-logo" src="/meatify-logo.svg" alt="" /><span className="brand-word">MEATIFY<span className="brand-period">.</span><small>FRESHNESS, DELIVERED</small></span></a>
-        <p>Thoughtful sourcing. Fresh cuts.<br />Good food, delivered across Bangalore.</p>
-        <nav className="staff-links" aria-label="Staff portals">
-          <a href="/admin">Admin portal</a>
-          <a href="/delivery">Delivery portal</a>
-        </nav>
-        <span className="footer-copy">© 2026 MEATIFY. Made for good meals.</span>
-      </footer>
+      <SiteFooter />
 
       {locationOpen && (
         <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setLocationOpen(false); }}>
