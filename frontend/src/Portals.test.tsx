@@ -17,7 +17,9 @@ const mocks = vi.hoisted(() => ({
   changeCustomerPassword: vi.fn(),
   confirmCustomerPasswordReset: vi.fn(),
   createAdminStaff: vi.fn(),
+  createAddress: vi.fn(),
   deactivateAdminProduct: vi.fn(),
+  deleteAddress: vi.fn(),
   deleteAdminCoupon: vi.fn(),
   deleteAdminPincode: vi.fn(),
   deleteAdminProductImage: vi.fn(),
@@ -26,6 +28,7 @@ const mocks = vi.hoisted(() => ({
   fetchAdminCategories: vi.fn(),
   fetchAdminProductImages: vi.fn(),
   fetchAdminDashboard: vi.fn(),
+  fetchAdminReviews: vi.fn(),
   fetchAdminInventory: vi.fn(),
   fetchAdminSalesReport: vi.fn(),
   fetchAdminOrders: vi.fn(),
@@ -35,17 +38,30 @@ const mocks = vi.hoisted(() => ({
   fetchAdminSubcategories: vi.fn(),
   fetchCategories: vi.fn(),
   fetchDeliveryAssignments: vi.fn(),
+  fetchAddresses: vi.fn(),
+  fetchCustomerNotifications: vi.fn(),
+  fetchCustomerProfile: vi.fn(),
+  fetchMyReviews: vi.fn(),
+  fetchNotificationPreferences: vi.fn(),
   fetchOrderTimeline: vi.fn(),
   fetchOrders: vi.fn(),
+  fetchWishlist: vi.fn(),
   loginCustomer: vi.fn(),
+  markCustomerNotificationRead: vi.fn(),
+  moderateProductReview: vi.fn(),
+  reorderOrder: vi.fn(),
+  removeWishlistItem: vi.fn(),
   registerCustomer: vi.fn(),
   requestCustomerPasswordReset: vi.fn(),
   saveAdminPincode: vi.fn(),
   saveAdminCoupon: vi.fn(),
+  saveNotificationPreferences: vi.fn(),
   saveAdminProductImage: vi.fn(),
   saveAdminProduct: vi.fn(),
   uploadAdminProductImage: vi.fn(),
   setAdminOrderStatus: vi.fn(),
+  submitProductReview: vi.fn(),
+  updateCustomerProfile: vi.fn(),
   updateDeliveryStatus: vi.fn(),
 }));
 
@@ -74,6 +90,17 @@ const deliverySession: AuthSession = {
   user: { ...customerSession.user, id: 23, role: "delivery" },
 };
 
+const savedAddress = {
+  id: 8,
+  label: "Home",
+  recipient_name: "MEATIFY Customer",
+  phone: "+919876543210",
+  line1: "12 Example Road",
+  line2: "",
+  landmark: "",
+  pincode: "560038",
+};
+
 const order: Order = {
   id: 7,
   order_number: "MFORDER7",
@@ -88,10 +115,12 @@ const order: Order = {
   delivery_landmark: "",
   subtotal_paise: 57800,
   delivery_fee_paise: 0,
+  discount_paise: 0,
   total_paise: 57800,
   delivery_slot: "Next available",
   created_at: "2026-12-22T00:00:00Z",
   items: [{
+    id: 1,
     product_id: 1,
     product_name: "Chicken Curry Cut",
     variant_label: "500 g",
@@ -111,13 +140,13 @@ const assignment: DeliveryAssignment = {
   order: { ...order, status: "ready_for_pickup" },
 };
 
-function renderPortal(element: React.ReactElement, initialEntry?: string) {
+function renderPortal(element: React.ReactElement, initialEntry?: string, withRouter = false) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={queryClient}>
-      {initialEntry === undefined
-        ? element
-        : <MemoryRouter initialEntries={[initialEntry]}>{element}</MemoryRouter>}
+      {initialEntry !== undefined || withRouter
+        ? <MemoryRouter initialEntries={[initialEntry ?? "/"]}>{element}</MemoryRouter>
+        : element}
     </QueryClientProvider>,
   );
 }
@@ -132,22 +161,33 @@ describe("customer and staff portals", () => {
   it("shows customer order history and allows an eligible COD cancellation", async () => {
     mocks.loginCustomer.mockResolvedValue(customerSession);
     mocks.fetchOrders.mockResolvedValue([order]);
+    mocks.fetchCustomerProfile.mockResolvedValue(customerSession.user);
+    mocks.fetchAddresses.mockResolvedValue([savedAddress]);
+    mocks.fetchWishlist.mockResolvedValue([]);
+    mocks.fetchMyReviews.mockResolvedValue([]);
+    mocks.fetchCustomerNotifications.mockResolvedValue([]);
+    mocks.fetchNotificationPreferences.mockResolvedValue({ promotional_offers_enabled: false });
     mocks.fetchOrderTimeline.mockResolvedValue([
       { status: "confirmed", note: "", created_at: "2026-12-22T00:00:00Z" },
     ]);
     mocks.cancelOrder.mockResolvedValue({ ...order, status: "cancelled" });
 
-    renderPortal(<AccountPage />);
+    renderPortal(<AccountPage />, undefined, true);
     fireEvent.change(screen.getByLabelText("Phone number"), { target: { value: customerSession.user.phone } });
     fireEvent.change(screen.getByLabelText("Password"), { target: { value: "Correct1!" } });
     fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
 
     expect(await screen.findByText("MFORDER7")).toBeInTheDocument();
-    expect(screen.getByText("2 × Chicken Curry Cut — ₹578")).toBeInTheDocument();
+    expect(screen.getByText("2 × Chicken Curry Cut (500 g) — ₹578")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "View order timeline" }));
     expect(await screen.findByRole("list", { name: "Order status timeline" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Cancel order" }));
     await waitFor(() => expect(mocks.cancelOrder.mock.calls[0][0]).toBe(order.id));
+
+    fireEvent.click(screen.getByRole("button", { name: "Personal information" }));
+    expect(await screen.findByDisplayValue("MEATIFY Customer")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Saved addresses" }));
+    expect(await screen.findByText("12 Example Road")).toBeInTheDocument();
   });
 
   it("serves the customer login page directly and accepts existing passwords", async () => {
@@ -407,7 +447,7 @@ describe("customer and staff portals", () => {
   });
 
   it("keeps the existing password policy for registration", async () => {
-    renderPortal(<AccountPage />);
+    renderPortal(<AccountPage />, undefined, true);
     fireEvent.click(screen.getByRole("button", { name: "New to MEATIFY? Create an account" }));
     fireEvent.change(screen.getByLabelText("Full name"), { target: { value: "MEATIFY Customer" } });
     fireEvent.change(screen.getByLabelText("Email"), { target: { value: customerSession.user.email } });
@@ -450,6 +490,17 @@ describe("customer and staff portals", () => {
     mocks.fetchAdminSubcategories.mockResolvedValue([]);
     mocks.fetchAdminCategories.mockResolvedValue([{ id: 1, name: "Chicken", slug: "chicken", description: "" }]);
     mocks.fetchAdminProductImages.mockResolvedValue([]);
+    mocks.fetchAdminReviews.mockResolvedValue([{
+      id: 13,
+      product_id: 1,
+      product_name: "Chicken Curry Cut",
+      order_item_id: 3,
+      rating: 5,
+      body: "Fresh and well packed.",
+      status: "pending",
+      created_at: "2026-12-29T10:00:00Z",
+      reviewer: "Verified customer",
+    }]);
 
     renderPortal(<AdminDashboard />, "/admin/login");
     fireEvent.change(screen.getByLabelText("Email"), { target: { value: adminSession.user.email } });
@@ -512,6 +563,12 @@ describe("customer and staff portals", () => {
     fireEvent.click(screen.getByRole("button", { name: "Sales reports" }));
     expect(await screen.findByText("Daily order counts and collected revenue in Indian Standard Time.")).toBeInTheDocument();
     expect(screen.getByText("₹907")).toBeInTheDocument();
+
+    mocks.moderateProductReview.mockResolvedValue({ status: "approved" });
+    fireEvent.click(screen.getByRole("button", { name: "reviews" }));
+    expect(await screen.findByRole("heading", { name: "Customer reviews" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+    await waitFor(() => expect(mocks.moderateProductReview).toHaveBeenCalledWith(13, "approved"));
   });
 
   it("lets a delivery partner progress only an assigned ready job", async () => {

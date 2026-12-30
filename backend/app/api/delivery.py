@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session, joinedload
 from app.database import get_db
 from app.api.commerce import OrderRead
 from app.models import Delivery, Order, OrderStatusHistory, User
+from app.notifications import queue_customer_notification
 from app.security import require_roles
 
 router = APIRouter(prefix="/delivery", tags=["delivery operations"])
@@ -115,6 +116,20 @@ def update_delivery_status(
         status=payload.status,
         note=payload.note,
     ))
+    event_type = "delivery_update" if payload.status in {
+        "picked_up",
+        "out_for_delivery",
+        "delivered",
+        "failed",
+    } else "order_status"
+    queue_customer_notification(
+        db,
+        user_id=delivery.order.user_id,
+        event_key=f"delivery:{delivery.id}:{payload.status}",
+        event_type=event_type,
+        title=f"Delivery {payload.status.replace('_', ' ')}",
+        body=f"Delivery update for order {delivery.order.order_number}: {payload.status.replace('_', ' ')}.",
+    )
     db.commit()
     db.refresh(delivery)
     return delivery

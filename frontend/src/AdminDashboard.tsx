@@ -24,10 +24,12 @@ import {
   fetchAdminSalesReport,
   fetchAdminOrders,
   fetchAdminPincodes,
+  fetchAdminReviews,
   saveAdminPincode,
   saveAdminProduct,
   saveAdminProductImage,
   setAdminOrderStatus,
+  moderateProductReview,
   uploadAdminCategoryImage,
   uploadAdminSubcategoryImage,
   uploadAdminProductImage,
@@ -39,10 +41,10 @@ import PortalLogin from "./PortalLogin";
 import { categoryImageAltFor, categoryImageFor, categoryImageUrlFor } from "./categoryImages";
 import { productDiscountPercent } from "./productPricing";
 import { clearSession, readStoredUser } from "./session";
-import type { AdminCoupon, AdminPincode, Category, Product, ProductWrite, Subcategory, User } from "./types";
+import type { AdminCoupon, AdminPincode, Category, Product, ProductReview, ProductWrite, Subcategory, User } from "./types";
 import type { AdminCouponWrite, AdminStaffWrite, CategoryWrite, SubcategoryWrite } from "./api";
 
-type AdminTab = "overview" | "categories" | "products" | "orders" | "areas" | "coupons" | "inventory" | "customers" | "sales" | "team";
+type AdminTab = "overview" | "categories" | "products" | "orders" | "areas" | "coupons" | "reviews" | "inventory" | "customers" | "sales" | "team";
 
 const money = (paise: number) =>
   new Intl.NumberFormat("en-IN", {
@@ -186,6 +188,14 @@ export default function AdminDashboard() {
       void queryClient.invalidateQueries({ queryKey: ["admin-coupons"] });
     },
   });
+  const reviewModeration = useMutation({
+    mutationFn: ({ reviewId, status }: { reviewId: number; status: "approved" | "rejected" }) =>
+      moderateProductReview(reviewId, status),
+    onSuccess: (_review, variables) => {
+      setActionMessage(`Review ${variables.status}.`);
+      void queryClient.invalidateQueries({ queryKey: ["admin-reviews"] });
+    },
+  });
   const editCoupon = (coupon: AdminCoupon) => {
     setCouponDraft({
       code: coupon.code,
@@ -232,6 +242,7 @@ export default function AdminDashboard() {
   const orders = useQuery({ queryKey: ["admin-orders"], queryFn: fetchAdminOrders, enabled: authorized, refetchInterval: authorized ? 30_000 : false });
   const areas = useQuery({ queryKey: ["admin-pincodes"], queryFn: fetchAdminPincodes, enabled: authorized });
   const coupons = useQuery({ queryKey: ["admin-coupons"], queryFn: fetchAdminCoupons, enabled: isAdmin });
+  const reviews = useQuery({ queryKey: ["admin-reviews"], queryFn: () => fetchAdminReviews(), enabled: isAdmin });
   const inventory = useQuery({ queryKey: ["admin-inventory"], queryFn: fetchAdminInventory, enabled: authorized });
   const customers = useQuery({ queryKey: ["admin-customers"], queryFn: fetchAdminCustomers, enabled: authorized });
   const staff = useQuery({ queryKey: ["admin-staff"], queryFn: fetchAdminStaff, enabled: isAdmin });
@@ -458,7 +469,7 @@ export default function AdminDashboard() {
         <button className="outline-button" onClick={() => { clearSession(); setUser(null); navigate("/admin/login", { replace: true }); }}>Sign out</button>
       </header>
       <nav className="portal-tabs" aria-label="Admin sections">
-        {(["overview", "categories", "products", "orders", "areas", ...(isAdmin ? ["coupons" as const, "sales" as const] : []), "inventory", "customers", ...(isAdmin ? ["team" as const] : [])] as AdminTab[]).map((item) => (
+        {(["overview", "categories", "products", "orders", "areas", ...(isAdmin ? ["coupons" as const, "reviews" as const, "sales" as const] : []), "inventory", "customers", ...(isAdmin ? ["team" as const] : [])] as AdminTab[]).map((item) => (
           <button key={item} className={tab === item ? "active" : ""} onClick={() => { setTab(item); setActionMessage(""); }}>
             {item === "areas" ? "Delivery areas" : item === "sales" ? "Sales reports" : item}
           </button>
@@ -466,10 +477,10 @@ export default function AdminDashboard() {
       </nav>
 
       {actionMessage && <p className="portal-success" role="status">{actionMessage}</p>}
-      {(dashboard.isError || orders.isError || areas.isError || (isAdmin && (coupons.isError || salesReport.isError)) || inventory.isError || customers.isError || (isAdmin && staff.isError) || products.isError || categories.isError || subcategories.isError) && (
+      {(dashboard.isError || orders.isError || areas.isError || (isAdmin && (coupons.isError || reviews.isError || salesReport.isError)) || inventory.isError || customers.isError || (isAdmin && staff.isError) || products.isError || categories.isError || subcategories.isError) && (
         <p className="portal-error" role="alert">Some operations data could not be loaded. Check access and try again.</p>
       )}
-      {statusChange.isError || saveArea.isError || removeArea.isError || couponChange.isError || couponRemove.isError || stockChange.isError || deliveryAssignment.isError || staffChange.isError || staffStatusChange.isError || staffPasswordReset.isError || customerStatusChange.isError || productChange.isError || productRemove.isError || imageChange.isError || imageUpload.isError || imageRemove.isError || categoryChange.isError || categoryImageUpload.isError || subcategoryChange.isError || subcategoryImageUpload.isError
+      {statusChange.isError || saveArea.isError || removeArea.isError || couponChange.isError || couponRemove.isError || reviewModeration.isError || stockChange.isError || deliveryAssignment.isError || staffChange.isError || staffStatusChange.isError || staffPasswordReset.isError || customerStatusChange.isError || productChange.isError || productRemove.isError || imageChange.isError || imageUpload.isError || imageRemove.isError || categoryChange.isError || categoryImageUpload.isError || subcategoryChange.isError || subcategoryImageUpload.isError
         ? <p className="portal-error" role="alert">That operation failed. Confirm permissions and values, then retry.</p>
         : null}
 
@@ -905,6 +916,43 @@ export default function AdminDashboard() {
                     <button className="outline-button" disabled={coupon.usage_count > 0 || couponRemove.isPending} title={coupon.usage_count > 0 ? "Coupons with redemption history cannot be deleted" : undefined} onClick={() => {
                       if (window.confirm(`Delete coupon ${coupon.code}?`)) couponRemove.mutate(coupon.id);
                     }}>Delete</button>
+                  </div></td>
+                </tr>
+              ))}</tbody>
+            </table></div>
+          )}
+        </section>
+      )}
+
+      {tab === "reviews" && isAdmin && (
+        <section className="portal-section">
+          <h2>Customer reviews</h2>
+          <p>Only reviews from delivered purchases are eligible. Approve appropriate feedback before it appears publicly.</p>
+          {reviews.isPending ? <p role="status">Loading customer reviews...</p> : reviews.isError ? (
+            <p className="portal-error" role="alert">Customer reviews could not be loaded.</p>
+          ) : reviews.data.length === 0 ? (
+            <div className="portal-empty"><h2>No reviews submitted</h2><p>Verified reviews will appear here for moderation.</p></div>
+          ) : (
+            <div className="portal-table-wrap"><table className="portal-table">
+              <thead><tr><th>Product</th><th>Rating</th><th>Verified feedback</th><th>Status</th><th>Submitted</th><th>Moderation</th></tr></thead>
+              <tbody>{reviews.data.map((item: ProductReview) => (
+                <tr key={item.id}>
+                  <td>{item.product_name}</td>
+                  <td aria-label={`${item.rating} out of 5 stars`}>{item.rating} / 5</td>
+                  <td>{item.body}</td>
+                  <td><span className="status-pill">{item.status}</span></td>
+                  <td>{new Date(item.created_at).toLocaleDateString()}</td>
+                  <td><div className="portal-row-actions">
+                    <button
+                      className="outline-button"
+                      disabled={reviewModeration.isPending || item.status === "approved"}
+                      onClick={() => reviewModeration.mutate({ reviewId: item.id, status: "approved" })}
+                    >Approve</button>
+                    <button
+                      className="outline-button"
+                      disabled={reviewModeration.isPending || item.status === "rejected"}
+                      onClick={() => reviewModeration.mutate({ reviewId: item.id, status: "rejected" })}
+                    >Reject</button>
                   </div></td>
                 </tr>
               ))}</tbody>

@@ -138,10 +138,12 @@ export interface Order {
   estimated_delivery_minutes?: number | null;
   subtotal_paise: number;
   delivery_fee_paise: number;
+  discount_paise: number;
   total_paise: number;
   delivery_slot: string;
   created_at: string;
   items: Array<{
+    id: number;
     product_id: number;
     product_name: string;
     variant_label: string;
@@ -149,6 +151,51 @@ export interface Order {
     unit_price_paise: number;
     line_total_paise: number;
   }>;
+}
+
+export interface ProductReview {
+  id: number;
+  product_id: number;
+  product_name: string;
+  order_item_id: number;
+  rating: number;
+  body: string;
+  status: "pending" | "approved" | "rejected";
+  created_at: string;
+  reviewer: string;
+}
+
+export interface PublicProductReview {
+  id: number;
+  rating: number;
+  body: string;
+  created_at: string;
+  reviewer: string;
+}
+
+export interface ProductReviewSummary {
+  average_rating: number | null;
+  review_count: number;
+  reviews: PublicProductReview[];
+}
+
+export interface CustomerNotification {
+  id: number;
+  event_type: string;
+  title: string;
+  body: string;
+  created_at: string;
+  read_at: string | null;
+}
+
+export interface NotificationPreference {
+  promotional_offers_enabled: boolean;
+}
+
+export interface ProductRecommendations {
+  related_products: Product[];
+  frequently_bought_together: Product[];
+  popular_products: Product[];
 }
 
 export interface OrderTimelineEntry {

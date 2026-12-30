@@ -68,6 +68,10 @@ def test_fresh_migration_and_rollback(tmp_path):
         "coupons",
         "coupon_redemptions",
         "password_reset_tokens",
+        "wishlist_items",
+        "product_reviews",
+        "notification_preferences",
+        "customer_notifications",
     }.issubset(tables)
     assert "otp_rate_limits" not in tables
     assert "phone_verified_at" not in {

@@ -11,10 +11,15 @@ import {
   fetchActiveOffers,
   fetchCategories,
   fetchCart,
+  fetchProductDetail,
+  fetchProductRecommendations,
+  fetchProductReviews,
+  addWishlistItem,
   fetchProducts,
   fetchSubcategories,
   loginCustomer,
   removeCartItem,
+  removeWishlistItem,
   searchServiceAreas,
   setCartItem,
 } from "./api";
@@ -57,6 +62,19 @@ vi.mock("./api", () => ({
   fetchCart: vi.fn(async () => []),
   fetchCategories: vi.fn(async () => [chicken]),
   fetchProductDetail: vi.fn(async () => ({ ...product, variations: [product] })),
+  fetchProductRecommendations: vi.fn(async () => ({
+    related_products: [],
+    frequently_bought_together: [],
+    popular_products: [],
+  })),
+  fetchProductReviews: vi.fn(async () => ({
+    average_rating: null,
+    review_count: 0,
+    reviews: [],
+  })),
+  fetchWishlist: vi.fn(async () => []),
+  addWishlistItem: vi.fn(async () => product),
+  removeWishlistItem: vi.fn(async () => undefined),
   setCartItem: vi.fn(async () => undefined),
   removeCartItem: vi.fn(async () => undefined),
   clearCart: vi.fn(async () => undefined),
@@ -101,8 +119,8 @@ vi.mock("./api", () => ({
   ]),
 }));
 
-function renderApp() {
-  window.history.replaceState({}, "", "/");
+function renderApp(initialPath = "/") {
+  window.history.replaceState({}, "", initialPath);
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={queryClient}>
@@ -344,6 +362,7 @@ describe("customer storefront", () => {
 
   it("keeps a guest basket and preserves it when signing in at checkout", async () => {
     clearSession();
+    localStorage.setItem("meatify-wishlist-v1", JSON.stringify([product.slug]));
     renderApp();
 
     await screen.findByText("Chicken Curry Cut");
@@ -366,6 +385,7 @@ describe("customer storefront", () => {
       expect(screen.getByRole("button", { name: "Open cart, 3 items" })).toBeInTheDocument();
       expect(JSON.parse(localStorage.getItem("meatify-cart-v1") || "[]")[0].quantity).toBe(3);
       expect(localStorage.getItem("meatify-guest-cart-v1")).toBeNull();
+      expect(addWishlistItem).toHaveBeenCalledWith(product.id);
     });
     expect(setCartItem).toHaveBeenCalledWith(product.id, 3);
     expect(fetchAddresses).toHaveBeenCalled();
@@ -573,6 +593,58 @@ describe("customer storefront", () => {
     await waitFor(() => {
       expect(JSON.parse(localStorage.getItem("meatify-cart-v1") || "[]")[0].quantity).toBe(2);
     });
+  });
+
+  it("persists favorite changes to the authenticated wishlist", async () => {
+    vi.mocked(addWishlistItem).mockClear();
+    vi.mocked(removeWishlistItem).mockClear();
+    renderApp();
+    await screen.findByText("Chicken Curry Cut");
+
+    fireEvent.click(screen.getByRole("button", { name: "Add Chicken Curry Cut to wishlist" }));
+    await waitFor(() => expect(addWishlistItem).toHaveBeenCalledWith(product.id));
+    expect(screen.getByRole("button", { name: "Remove Chicken Curry Cut from wishlist" })).toHaveAttribute("aria-pressed", "true");
+
+    fireEvent.click(screen.getByRole("button", { name: "Remove Chicken Curry Cut from wishlist" }));
+    await waitFor(() => expect(removeWishlistItem).toHaveBeenCalledWith(product.id));
+  });
+
+  it("shows approved feedback, purchase-based recommendations, and recently viewed products", async () => {
+    const recentlyViewedProduct = {
+      ...product,
+      id: 3,
+      name: "Chicken Drumsticks",
+      slug: "chicken-drumsticks",
+    };
+    vi.mocked(fetchProductDetail).mockImplementation(async (slug) => {
+      const viewed = slug === recentlyViewedProduct.slug ? recentlyViewedProduct : product;
+      return { ...viewed, variations: [viewed] };
+    });
+    vi.mocked(fetchProductRecommendations).mockResolvedValue({
+      related_products: [],
+      frequently_bought_together: [recentlyViewedProduct],
+      popular_products: [],
+    });
+    vi.mocked(fetchProductReviews).mockResolvedValue({
+      average_rating: 5,
+      review_count: 1,
+      reviews: [{
+        id: 4,
+        rating: 5,
+        body: "Fresh and well packed.",
+        created_at: "2026-12-29T10:00:00Z",
+        reviewer: "Verified customer",
+      }],
+    });
+    localStorage.setItem("meatify-recently-viewed-v1", JSON.stringify(["chicken-drumsticks"]));
+
+    renderApp("/products/chicken-curry-cut");
+
+    expect(await screen.findByRole("heading", { name: "Chicken Curry Cut" })).toBeInTheDocument();
+    expect(await screen.findByText("Fresh and well packed.")).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Frequently bought together" })).toBeInTheDocument();
+    expect(await screen.findByRole("region", { name: "Recently viewed" })).toHaveTextContent("Chicken Drumsticks");
+    expect(JSON.parse(localStorage.getItem("meatify-recently-viewed-v1") || "[]")[0]).toBe(product.slug);
   });
 
   it("removes a basket line and clears the authenticated basket", async () => {

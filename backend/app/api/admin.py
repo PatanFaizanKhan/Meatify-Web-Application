@@ -27,6 +27,7 @@ from app.models import (
     Subcategory,
     User,
 )
+from app.notifications import queue_customer_notification, queue_opted_in_offer_notifications
 from app.api.auth import UserRead
 from app.api.commerce import OrderRead
 from app.api.delivery import DeliveryRead
@@ -931,6 +932,8 @@ def create_coupon(
     coupon = Coupon(**payload.model_dump())
     db.add(coupon)
     try:
+        db.flush()
+        queue_opted_in_offer_notifications(db, coupon)
         db.commit()
     except IntegrityError as exc:
         db.rollback()
@@ -1065,6 +1068,14 @@ def change_order_status(
         status=payload.status,
         note=payload.note,
     ))
+    queue_customer_notification(
+        db,
+        user_id=order.user_id,
+        event_key=f"order:{order.id}:status:{payload.status}",
+        event_type="order_status",
+        title=f"Order {payload.status.replace('_', ' ')}",
+        body=f"Your order {order.order_number} is now {payload.status.replace('_', ' ')}.",
+    )
     if payload.status == "cancelled":
         stock_transactions = db.scalars(
             select(InventoryTransaction).where(

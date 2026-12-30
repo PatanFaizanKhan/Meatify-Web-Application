@@ -35,7 +35,7 @@ import {
   UserRound,
   X,
 } from "lucide-react";
-import { checkServiceability, clearCart as clearServerCart, fetchActiveOffers, fetchCart, fetchCategories, fetchProductDetail, fetchProducts, fetchSubcategories, removeCartItem, searchServiceAreas, setCartItem } from "./api";
+import { addWishlistItem, checkServiceability, clearCart as clearServerCart, fetchActiveOffers, fetchCart, fetchCategories, fetchProductDetail, fetchProducts, fetchSubcategories, fetchWishlist, removeCartItem, removeWishlistItem, searchServiceAreas, setCartItem } from "./api";
 import { cartCount, cartSubtotalPaise, clearGuestCart, normalizeCartLines, readCart, readGuestCart, saveCart, type CartLine } from "./cart";
 import { categoryImageAltFor, categoryImageFor, categoryImageUrlFor } from "./categoryImages";
 import { productImageAltFor, productImageFor, productPlaceholderFor } from "./productMedia";
@@ -59,6 +59,18 @@ const SUBCATEGORY_LABELS: Record<string, Record<string, string>> = {
 };
 const subcategoryLabelFor = (categorySlug: string, name: string) =>
   SUBCATEGORY_LABELS[categorySlug]?.[name] ?? name;
+
+function readLocalWishlist(): string[] {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem("meatify-wishlist-v1") || "[]");
+    return Array.isArray(saved)
+      ? [...new Set(saved.filter((item): item is string => typeof item === "string"))]
+      : [];
+  } catch {
+    return [];
+  }
+}
+
 interface ProductShelfProps {
   id: string;
   eyebrow: string;
@@ -195,14 +207,8 @@ function App() {
   const [cart, setCart] = useState<CartLine[]>(readCart);
   const [cartSyncMessage, setCartSyncMessage] = useState("");
   const [cartActionBusy, setCartActionBusy] = useState(false);
-  const [liked, setLiked] = useState<string[]>(() => {
-    try {
-      const saved = JSON.parse(localStorage.getItem("meatify-wishlist-v1") || "[]");
-      return Array.isArray(saved) ? saved.filter((item): item is string => typeof item === "string") : [];
-    } catch {
-      return [];
-    }
-  });
+  const [wishlistSyncMessage, setWishlistSyncMessage] = useState("");
+  const [liked, setLiked] = useState<string[]>(readLocalWishlist);
   const [selectedVariations, setSelectedVariations] = useState<Record<string, number>>({});
   const [cartOpen, setCartOpen] = useState(false);
   const [checkoutOpen, setCheckoutOpen] = useState(false);
@@ -251,6 +257,34 @@ function App() {
       if (!nextUser) {
         setCart(readCart());
         return;
+      }
+      if (nextUser.role === "customer") {
+        const localSlugs = readLocalWishlist();
+        void fetchWishlist()
+          .then(async (serverProducts) => {
+            const resolvedLocal = await Promise.all(localSlugs.map(async (slug) => {
+              try {
+                return await fetchProductDetail(slug);
+              } catch {
+                return null;
+              }
+            }));
+            const localProducts = resolvedLocal
+              .filter((detail): detail is NonNullable<typeof detail> => detail !== null)
+              .map((detail) => detail.variations[0] ?? detail);
+            const serverIds = new Set(serverProducts.map((product) => product.id));
+            await Promise.all(localProducts
+              .filter((product) => !serverIds.has(product.id))
+              .map((product) => addWishlistItem(product.id)));
+            setLiked([...new Set([
+              ...serverProducts.map((product) => product.slug),
+              ...localProducts.map((product) => product.slug),
+            ])]);
+            setWishlistSyncMessage("");
+          })
+          .catch(() => {
+            setWishlistSyncMessage("Your saved favourites remain on this device, but account sync failed.");
+          });
       }
       const localCart = readCart();
       const guestCart = readGuestCart();
@@ -400,6 +434,21 @@ function App() {
     const normalized = normalizeCartLines(next);
     setCart(normalized);
     saveCart(normalized);
+  }
+
+  function toggleWishlist(product: Product) {
+    const wasLiked = liked.includes(product.slug);
+    setLiked((current) => wasLiked
+      ? current.filter((slug) => slug !== product.slug)
+      : [...current, product.slug]);
+    setWishlistSyncMessage("");
+    if (readStoredUser()?.role !== "customer") return;
+    const request = wasLiked
+      ? removeWishlistItem(product.id)
+      : addWishlistItem(product.id);
+    void request.catch(() => {
+      setWishlistSyncMessage("Your favourites changed on this device, but account sync failed.");
+    });
   }
 
   function addToCart(product: Product, quantityToAdd = 1) {
@@ -631,6 +680,7 @@ function App() {
       </header>
 
       <main>
+        {wishlistSyncMessage && <p className="portal-error wishlist-sync-message" role="status">{wishlistSyncMessage}</p>}
         <section className="hero">
           <div className="hero-content">
             <div className="eyebrow"><span className="eyebrow-line" /> CHICKEN · MUTTON · SEAFOOD · EGGS</div>
@@ -931,7 +981,7 @@ function App() {
                           <img src={productImageFor(product)} alt={productImageAltFor(product)} loading={index > 2 ? "lazy" : "eager"} onError={(event) => { event.currentTarget.src = productPlaceholderFor(product.category.slug); }} />
                         </button>
                       {discountPercent !== null && <span className="product-discount-badge">{discountPercent}% off</span>}
-                      <button className={`wishlist-button ${isLiked ? "liked" : ""}`} aria-label={`${isLiked ? "Remove" : "Add"} ${product.name} ${isLiked ? "from" : "to"} wishlist`} onClick={() => setLiked(isLiked ? liked.filter((slug) => slug !== product.slug) : [...liked, product.slug])}>
+                      <button className={`wishlist-button ${isLiked ? "liked" : ""}`} aria-label={`${isLiked ? "Remove" : "Add"} ${product.name} ${isLiked ? "from" : "to"} wishlist`} aria-pressed={isLiked} onClick={() => toggleWishlist(product)}>
                         <Heart size={17} fill={isLiked ? "currentColor" : "none"} />
                       </button>
                       <span className="cut-index">{String(index + 1).padStart(2, "0")}</span>

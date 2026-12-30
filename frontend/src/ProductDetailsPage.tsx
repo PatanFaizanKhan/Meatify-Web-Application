@@ -1,12 +1,17 @@
 import { useEffect, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQueries, useQuery } from "@tanstack/react-query";
 import { ArrowLeft, Minus, Plus, ShoppingBag } from "lucide-react";
 import { Link, useParams } from "react-router-dom";
-import { fetchProductDetail, fetchProducts, setCartItem } from "./api";
+import {
+  fetchProductDetail,
+  fetchProductRecommendations,
+  fetchProductReviews,
+  fetchProducts,
+  setCartItem,
+} from "./api";
 import { cartCount, readCart, saveCart, type CartLine } from "./cart";
 import { productImageAltFor, productImageFor, productPlaceholderFor } from "./productMedia";
 import { productDiscountPercent } from "./productPricing";
-import { groupProducts } from "./productGroups";
 import { readStoredUser } from "./session";
 import type { Product } from "./types";
 
@@ -17,12 +22,52 @@ const money = (paise: number) =>
     maximumFractionDigits: 0,
   }).format(paise / 100);
 
+function readRecentlyViewed(): string[] {
+  try {
+    const stored: unknown = JSON.parse(localStorage.getItem("meatify-recently-viewed-v1") || "[]");
+    return Array.isArray(stored)
+      ? [...new Set(stored.filter((slug): slug is string => typeof slug === "string"))]
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+function ProductRecommendationSection({
+  title,
+  products,
+}: {
+  title: string;
+  products: Product[];
+}) {
+  if (products.length === 0) return null;
+  return (
+    <section className="related-products product-page-related" aria-label={title}>
+      <h2>{title}</h2>
+      <div className="related-products-grid">
+        {products.map((recommended) => (
+          <Link
+            className="related-product"
+            key={recommended.id}
+            to={`/products/${encodeURIComponent(recommended.slug)}`}
+          >
+            <img src={productImageFor(recommended)} alt={productImageAltFor(recommended)} loading="lazy" />
+            <strong>{recommended.name}</strong>
+            <span>{money(recommended.price_paise)} / {recommended.unit_label}</span>
+          </Link>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 export default function ProductDetailsPage() {
   const { slug } = useParams<{ slug: string }>();
   const [selectedVariationId, setSelectedVariationId] = useState<number | null>(null);
   const [selectedImageUrl, setSelectedImageUrl] = useState("");
   const [quantity, setQuantity] = useState(1);
   const [cart, setCart] = useState<CartLine[]>(readCart);
+  const [recentSlugs, setRecentSlugs] = useState<string[]>(readRecentlyViewed);
   const [message, setMessage] = useState("");
   const [cartSyncError, setCartSyncError] = useState("");
   const productQuery = useQuery({
@@ -38,11 +83,29 @@ export default function ProductDetailsPage() {
     enabled: Boolean(product),
     staleTime: 60_000,
   });
-  const relatedGroups = product
-    ? groupProducts(relatedQuery.data?.items ?? [])
-        .filter((items) => (items[0].variation_group || items[0].slug) !== (product.variation_group || product.slug))
-        .slice(0, 4)
-    : [];
+  const recommendationsQuery = useQuery({
+    queryKey: ["product-recommendations", product?.id],
+    queryFn: () => fetchProductRecommendations(product!.id),
+    enabled: Boolean(product),
+    staleTime: 60_000,
+  });
+  const reviewsQuery = useQuery({
+    queryKey: ["product-reviews", product?.id],
+    queryFn: () => fetchProductReviews(product!.id),
+    enabled: Boolean(product),
+  });
+  const previousSlugs = recentSlugs.filter((item) => item !== product?.slug).slice(0, 4);
+  const recentProductQueries = useQueries({
+    queries: previousSlugs.map((recentSlug) => ({
+      queryKey: ["recently-viewed-product", recentSlug],
+      queryFn: () => fetchProductDetail(recentSlug),
+      staleTime: 60_000,
+    })),
+  });
+  const recentProducts = recentProductQueries
+    .map((query) => query.data)
+    .filter((item): item is NonNullable<typeof item> => Boolean(item))
+    .map((item) => item.variations.find((variation) => variation.available_quantity > 0) ?? item);
   const existingQuantity = cart.find((line) => line.product.id === product?.id)?.quantity ?? 0;
   const quantityAvailableToAdd = product ? Math.max(0, product.available_quantity - existingQuantity) : 0;
   const discountPercent = product
@@ -57,6 +120,13 @@ export default function ProductDetailsPage() {
     setMessage("");
     setCartSyncError("");
   }, [slug]);
+
+  useEffect(() => {
+    if (!product) return;
+    const viewed = [product.slug, ...readRecentlyViewed().filter((item) => item !== product.slug)].slice(0, 8);
+    localStorage.setItem("meatify-recently-viewed-v1", JSON.stringify(viewed));
+    setRecentSlugs(viewed);
+  }, [product?.slug]);
 
   useEffect(() => {
     document.title = product ? `${product.name} | MEATIFY` : "Product | MEATIFY";
@@ -184,6 +254,18 @@ export default function ProductDetailsPage() {
                     ? `${product.available_quantity} available`
                     : "Currently out of stock"}
                 </p>
+                {reviewsQuery.data && (
+                  <p className="product-rating-summary" aria-label={
+                    reviewsQuery.data.review_count > 0
+                      ? `${reviewsQuery.data.average_rating} out of 5 stars from ${reviewsQuery.data.review_count} verified reviews`
+                      : "No approved reviews yet"
+                  }>
+                    {reviewsQuery.data.review_count > 0
+                      ? `${"★".repeat(Math.round(reviewsQuery.data.average_rating ?? 0))} · ${reviewsQuery.data.average_rating} (${reviewsQuery.data.review_count} verified)`
+                      : "No approved reviews yet"}
+                  </p>
+                )}
+                {reviewsQuery.isError && <p className="inline-error" role="alert">Customer reviews couldn't load.</p>}
                 <div className="detail-purchase-row">
                   <div className="detail-price-stack">
                     <strong>{money(product.price_paise)} <small>/ {product.unit_label}</small></strong>
@@ -227,16 +309,21 @@ export default function ProductDetailsPage() {
             </article>
 
             {relatedQuery.isError && <p className="inline-error" role="alert">Related products couldn't load.</p>}
-            {relatedGroups.length > 0 && (
+            {relatedQuery.data && relatedQuery.data.items.length > 0 && (
               <section className="related-products product-page-related" aria-labelledby="related-products-title">
                 <h2 id="related-products-title">You may also like</h2>
                 <div className="related-products-grid">
-                  {relatedGroups.map((variations) => {
-                    const relatedProduct = variations.find((item) => item.available_quantity > 0) ?? variations[0];
+                  {relatedQuery.data.items
+                    .filter((item) => (item.variation_group || item.slug) !== (product?.variation_group || product?.slug))
+                    .filter((item, index, all) => all.findIndex((other) =>
+                      (other.variation_group || other.slug) === (item.variation_group || item.slug)
+                    ) === index)
+                    .slice(0, 4)
+                    .map((relatedProduct) => {
                     return (
                       <Link
                         className="related-product"
-                        key={variations[0].variation_group || relatedProduct.slug}
+                        key={relatedProduct.variation_group || relatedProduct.slug}
                         to={`/products/${encodeURIComponent(relatedProduct.slug)}`}
                       >
                         <img src={productImageFor(relatedProduct)} alt={productImageAltFor(relatedProduct)} loading="lazy" />
@@ -246,6 +333,40 @@ export default function ProductDetailsPage() {
                     );
                   })}
                 </div>
+              </section>
+            )}
+            {recommendationsQuery.isError && <p className="inline-error" role="alert">Purchase-based recommendations couldn't load.</p>}
+            <ProductRecommendationSection
+              title="Frequently bought together"
+              products={recommendationsQuery.data?.frequently_bought_together ?? []}
+            />
+            <ProductRecommendationSection
+              title="Recommended from delivered orders"
+              products={recommendationsQuery.data?.popular_products ?? []}
+            />
+            <ProductRecommendationSection
+              title="Recently viewed"
+              products={recentProducts}
+            />
+            {reviewsQuery.data && (
+              <section className="product-reviews" aria-labelledby="product-reviews-title">
+                <h2 id="product-reviews-title">Customer reviews</h2>
+                {reviewsQuery.data.review_count === 0 ? (
+                  <p>No approved reviews have been shared yet.</p>
+                ) : (
+                  <div className="product-review-list">
+                    {reviewsQuery.data.reviews.map((review) => (
+                      <article key={review.id}>
+                        <strong aria-label={`${review.rating} out of 5 stars`}>
+                          {"★".repeat(review.rating)}{"☆".repeat(5 - review.rating)}
+                        </strong>
+                        <span>{review.reviewer} · verified purchase</span>
+                        <p>{review.body}</p>
+                        <time dateTime={review.created_at}>{new Date(review.created_at).toLocaleDateString()}</time>
+                      </article>
+                    ))}
+                  </div>
+                )}
               </section>
             )}
           </>

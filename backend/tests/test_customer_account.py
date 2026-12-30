@@ -1,3 +1,8 @@
+from sqlalchemy import select
+
+from app.models import Order, User
+
+
 def register_customer(client, email: str, phone: str = "9876543210") -> dict[str, str]:
     response = client.post(
         "/api/v1/auth/register",
@@ -81,6 +86,28 @@ def test_customer_cannot_update_another_users_address(client):
     )
 
     assert response.status_code == 404
+
+
+def test_customer_cannot_delete_an_address_linked_to_an_order(client, db_session):
+    headers = register_customer(client, "address-order@example.com")
+    address_id = create_address(client, headers)
+    user = db_session.scalar(select(User).where(User.email == "address-order@example.com"))
+    db_session.add(Order(
+        order_number="MF-ADDRESS-ORDER",
+        user_id=user.id,
+        address_id=address_id,
+        pincode="560038",
+        payment_method="cod",
+        subtotal_paise=10000,
+        delivery_fee_paise=2500,
+        total_paise=12500,
+    ))
+    db_session.commit()
+
+    response = client.delete(f"/api/v1/auth/addresses/{address_id}", headers=headers)
+
+    assert response.status_code == 409
+    assert client.get("/api/v1/auth/addresses", headers=headers).json()[0]["id"] == address_id
 
 
 def test_profile_name_requires_non_whitespace_characters(client):

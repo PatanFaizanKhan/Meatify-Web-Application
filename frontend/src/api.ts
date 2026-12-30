@@ -9,17 +9,22 @@ import type {
   AuthSession,
   Category,
   CouponApplication,
+  CustomerNotification,
   CustomerRecord,
   DeliveryAssignment,
   InventoryRecord,
   Order,
   OrderTimelineEntry,
   Offer,
+  NotificationPreference,
   ProductList,
+  ProductRecommendations,
   Product,
   ProductWrite,
   ProductDetail,
   ProductImage,
+  ProductReview,
+  ProductReviewSummary,
   Serviceability,
   Subcategory,
   User,
@@ -292,8 +297,97 @@ export async function fetchAddresses(): Promise<Address[]> {
   return data;
 }
 
+export async function fetchCustomerProfile(): Promise<User> {
+  const { data } = await api.get<User>("/api/v1/auth/me");
+  return data;
+}
+
+export async function updateCustomerProfile(fullName: string): Promise<User> {
+  const { data } = await api.patch<User>("/api/v1/auth/me", { full_name: fullName });
+  return data;
+}
+
 export async function createAddress(payload: AddressWrite): Promise<Address> {
   const { data } = await api.post<Address>("/api/v1/auth/addresses", payload);
+  return data;
+}
+
+export async function updateAddress(addressId: number, payload: AddressWrite): Promise<Address> {
+  const { data } = await api.patch<Address>(`/api/v1/auth/addresses/${addressId}`, payload);
+  return data;
+}
+
+export async function deleteAddress(addressId: number): Promise<void> {
+  await api.delete(`/api/v1/auth/addresses/${addressId}`);
+}
+
+export async function fetchWishlist(): Promise<Product[]> {
+  const { data } = await api.get<Product[]>("/api/v1/wishlist");
+  return data;
+}
+
+export async function addWishlistItem(productId: number): Promise<Product> {
+  const { data } = await api.put<Product>(`/api/v1/wishlist/items/${productId}`);
+  return data;
+}
+
+export async function removeWishlistItem(productId: number): Promise<void> {
+  await api.delete(`/api/v1/wishlist/items/${productId}`);
+}
+
+export async function fetchMyReviews(): Promise<ProductReview[]> {
+  const { data } = await api.get<ProductReview[]>("/api/v1/reviews/mine");
+  return data;
+}
+
+export async function submitProductReview(payload: {
+  order_item_id: number;
+  rating: number;
+  body: string;
+}): Promise<ProductReview> {
+  const { data } = await api.post<ProductReview>("/api/v1/reviews", payload);
+  return data;
+}
+
+export async function fetchProductReviews(productId: number): Promise<ProductReviewSummary> {
+  const { data } = await api.get<ProductReviewSummary>(`/api/v1/products/${productId}/reviews`);
+  return data;
+}
+
+export async function fetchAdminReviews(status?: "pending" | "approved" | "rejected"): Promise<ProductReview[]> {
+  const { data } = await api.get<ProductReview[]>("/api/v1/admin/reviews", {
+    params: { review_status: status },
+  });
+  return data;
+}
+
+export async function moderateProductReview(
+  reviewId: number,
+  status: "approved" | "rejected",
+): Promise<ProductReview> {
+  const { data } = await api.patch<ProductReview>(`/api/v1/admin/reviews/${reviewId}`, { status });
+  return data;
+}
+
+export async function fetchCustomerNotifications(): Promise<CustomerNotification[]> {
+  const { data } = await api.get<CustomerNotification[]>("/api/v1/notifications");
+  return data;
+}
+
+export async function markCustomerNotificationRead(notificationId: number): Promise<CustomerNotification> {
+  const { data } = await api.patch<CustomerNotification>(`/api/v1/notifications/${notificationId}/read`);
+  return data;
+}
+
+export async function fetchNotificationPreferences(): Promise<NotificationPreference> {
+  const { data } = await api.get<NotificationPreference>("/api/v1/notifications/preferences");
+  return data;
+}
+
+export async function saveNotificationPreferences(
+  preference: NotificationPreference,
+): Promise<NotificationPreference> {
+  const { data } = await api.put<NotificationPreference>("/api/v1/notifications/preferences", preference);
   return data;
 }
 
@@ -346,6 +440,33 @@ export async function fetchOrderTimeline(orderId: number): Promise<OrderTimeline
 
 export async function cancelOrder(orderId: number): Promise<Order> {
   const { data } = await api.post<Order>(`/api/v1/orders/${orderId}/cancel`);
+  return data;
+}
+
+export async function reorderOrder(orderId: number): Promise<{
+  cart: {
+    items: Array<{
+      product_id: number;
+      name: string;
+      slug: string;
+      image_url: string;
+      unit_label: string;
+      unit_price_paise: number;
+      quantity: number;
+      line_total_paise: number;
+    }>;
+    subtotal_paise: number;
+  };
+  unavailable_products: string[];
+}> {
+  const { data } = await api.post(`/api/v1/orders/${orderId}/reorder`);
+  return data;
+}
+
+export async function fetchProductRecommendations(productId: number): Promise<ProductRecommendations> {
+  const { data } = await api.get<ProductRecommendations>(
+    `/api/v1/products/${productId}/recommendations`,
+  );
   return data;
 }
 

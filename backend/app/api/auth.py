@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 
 from app.config import get_settings
 from app.database import get_db
-from app.models import Address, PasswordResetToken, User
+from app.models import Address, Order, PasswordResetToken, User
 from app.security import (
     create_access_token,
     get_current_user,
@@ -420,5 +420,7 @@ def delete_address(
     address = db.scalar(select(Address).where(Address.id == address_id, Address.user_id == user.id))
     if address is None:
         raise HTTPException(status_code=404, detail="Address not found")
+    if db.scalar(select(Order.id).where(Order.address_id == address.id).limit(1)) is not None:
+        raise HTTPException(status_code=409, detail="This address is linked to an order and cannot be removed")
     db.delete(address)
     db.commit()

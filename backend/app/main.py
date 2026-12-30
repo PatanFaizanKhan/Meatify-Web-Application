@@ -7,6 +7,7 @@ from app.api.admin import router as admin_router
 from app.api.auth import router as auth_router
 from app.api.commerce import router as commerce_router
 from app.api.delivery import router as delivery_router
+from app.api.engagement import router as engagement_router
 from app.api.routes import router as api_router
 from app.config import get_settings
 
@@ -36,6 +37,7 @@ app.include_router(auth_router, prefix="/api/v1")
 app.include_router(commerce_router, prefix="/api/v1")
 app.include_router(admin_router, prefix="/api/v1")
 app.include_router(delivery_router, prefix="/api/v1")
+app.include_router(engagement_router, prefix="/api/v1")
 
 media_path = Path(settings.media_dir).resolve()
 media_path.mkdir(parents=True, exist_ok=True)

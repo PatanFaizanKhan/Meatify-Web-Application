@@ -64,6 +64,7 @@ const order: Order = {
   delivery_landmark: "",
   subtotal_paise: 57800,
   delivery_fee_paise: 0,
+  discount_paise: 0,
   total_paise: 57800,
   delivery_slot: "Next available",
   created_at: "2026-12-22T00:00:00Z",

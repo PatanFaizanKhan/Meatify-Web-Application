@@ -33,6 +33,7 @@ from app.models import (
     ServiceablePincode,
     User,
 )
+from app.notifications import queue_customer_notification
 from app.security import get_current_user
 from app.serviceability import (
     delivery_fee_paise as calculate_delivery_fee_paise,
@@ -89,6 +90,7 @@ class CouponApplyRead(BaseModel):
 
 
 class OrderItemRead(BaseModel):
+    id: int
     product_id: int
     product_name: str
     variant_label: str
@@ -464,6 +466,14 @@ def checkout(
 
     db.add(OrderStatusHistory(order_id=order.id, changed_by_user_id=user.id, status="confirmed"))
     db.add(Delivery(order_id=order.id, status="unassigned"))
+    queue_customer_notification(
+        db,
+        user_id=user.id,
+        event_key=f"order:{order.id}:confirmed",
+        event_type="order_confirmation",
+        title="Order confirmed",
+        body=f"Your order {order.order_number} is confirmed.",
+    )
     for row in cart_rows:
         db.delete(row)
 
@@ -781,6 +791,14 @@ def cancel_order(
         raise HTTPException(status_code=409, detail="This order can no longer be cancelled online")
     order.status = "cancelled"
     db.add(OrderStatusHistory(order_id=order.id, changed_by_user_id=user.id, status="cancelled"))
+    queue_customer_notification(
+        db,
+        user_id=order.user_id,
+        event_key=f"order:{order.id}:status:cancelled",
+        event_type="order_status",
+        title="Order cancelled",
+        body=f"Your order {order.order_number} has been cancelled.",
+    )
     for item in order.items:
         inventory = db.scalar(select(Inventory).where(Inventory.product_id == item.product_id))
         if inventory is not None:

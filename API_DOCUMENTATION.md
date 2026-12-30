@@ -39,7 +39,8 @@ Accepts a six-digit PIN code. Optional `subtotal_paise` (non-negative, default `
 - `POST /api/v1/auth/password/change` changes the authenticated account password and revokes existing access tokens.
 - `GET /api/v1/auth/me` returns the authenticated profile.
 - `PATCH /api/v1/auth/me` updates an authenticated customer's display name; account email is not editable through this endpoint.
-- `GET` and `POST /api/v1/auth/addresses` list and create the current customer's addresses; `DELETE /api/v1/auth/addresses/{address_id}` removes an owned address.
+- `GET` and `POST /api/v1/auth/addresses` list and create the current customer's addresses; `PATCH /api/v1/auth/addresses/{address_id}` updates an owned address.
+- `DELETE /api/v1/auth/addresses/{address_id}` removes an owned address if it is not referenced by an order; a referenced address returns `409` to preserve order history.
 
 Customer accounts use phone number/password. The email remains the account email for password recovery. Admin and delivery portal authentication remains email/password.
 
@@ -58,6 +59,20 @@ Send authenticated requests with `Authorization: Bearer <access_token>`.
 - Online-payment orders cannot be cancelled while the provider outcome is unresolved; refunds and reconciliation are not yet implemented.
 
 `payment_method` supports `cod` and `razorpay` in the API. `POST /api/v1/payments/verify` checks the browser signature and then confirms the payment is captured for the expected provider order, amount and INR currency. The signed webhook endpoint records supported payment events and deduplicates replayed event IDs. Both routes require server-side credentials. Provider-backed test-mode verification, refunds and reconciliation remain outstanding.
+
+## Customer engagement
+
+The following customer endpoints require an authenticated customer bearer token:
+
+- `GET /api/v1/wishlist` lists the customer's saved products. `PUT /api/v1/wishlist/items/{product_id}` saves a product idempotently; `DELETE` on the same path removes it.
+- `POST /api/v1/reviews` accepts `order_item_id`, `rating` (1–5), and review `body`. The item must belong to the customer and its order must be delivered. A purchase line can be reviewed once; new reviews are pending until an admin approves them.
+- `GET /api/v1/reviews/mine` lists the customer's reviews. `GET /api/v1/products/{product_id}/reviews` exposes approved feedback only.
+- `POST /api/v1/orders/{order_id}/reorder` adds currently available products from an owned order to the customer's cart using current product records; unavailable or quantity-limited items are listed in the response.
+- `GET /api/v1/products/{product_id}/recommendations` returns related in-stock products and co-purchase/popularity results from delivered orders. Empty purchase history produces no fabricated purchase-based recommendations.
+- `GET /api/v1/notifications` lists the customer's in-app notifications. `PATCH /api/v1/notifications/{notification_id}/read` marks an owned notification as read.
+- `GET` and `PUT /api/v1/notifications/preferences` read and update `promotional_offers_enabled`, which defaults to false. Offer notifications are queued only for opted-in customers when an eligible coupon is created.
+
+Admins can review submissions through `GET /api/v1/admin/reviews` (optional `review_status=pending|approved|rejected`) and set moderation state with `PATCH /api/v1/admin/reviews/{review_id}`, using `{"status":"approved"}` or `{"status":"rejected"}`. Notifications are in-app only; email and WhatsApp delivery are not configured.
 
 ## Operations
 
