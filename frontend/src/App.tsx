@@ -31,11 +31,12 @@ import {
   ShieldCheck,
   ShoppingBag,
   Snowflake,
+  Trash2,
   UserRound,
   X,
 } from "lucide-react";
-import { checkServiceability, fetchActiveOffers, fetchCart, fetchCategories, fetchProductDetail, fetchProducts, fetchSubcategories, removeCartItem, searchServiceAreas, setCartItem } from "./api";
-import { cartCount, cartSubtotalPaise, clearGuestCart, readCart, readGuestCart, saveCart, type CartLine } from "./cart";
+import { checkServiceability, clearCart as clearServerCart, fetchActiveOffers, fetchCart, fetchCategories, fetchProductDetail, fetchProducts, fetchSubcategories, removeCartItem, searchServiceAreas, setCartItem } from "./api";
+import { cartCount, cartSubtotalPaise, clearGuestCart, normalizeCartLines, readCart, readGuestCart, saveCart, type CartLine } from "./cart";
 import { categoryImageAltFor, categoryImageFor, categoryImageUrlFor } from "./categoryImages";
 import { productImageAltFor, productImageFor, productPlaceholderFor } from "./productMedia";
 import { groupProducts } from "./productGroups";
@@ -193,6 +194,7 @@ function App() {
   const [inStockOnly, setInStockOnly] = useState(false);
   const [cart, setCart] = useState<CartLine[]>(readCart);
   const [cartSyncMessage, setCartSyncMessage] = useState("");
+  const [cartActionBusy, setCartActionBusy] = useState(false);
   const [liked, setLiked] = useState<string[]>(() => {
     try {
       const saved = JSON.parse(localStorage.getItem("meatify-wishlist-v1") || "[]");
@@ -280,10 +282,11 @@ function App() {
             if (existing) existing.quantity += line.quantity;
             else merged.set(line.product.id, line);
           }
-          const nextCart = [...merged.values()];
+          const nextCart = normalizeCartLines([...merged.values()]);
           setCart(nextCart);
           saveCart(nextCart);
           clearGuestCart();
+          await Promise.all(nextCart.map((line) => setCartItem(line.product.id, line.quantity)));
           setCartSyncMessage("");
         })
         .catch(() => {
@@ -293,7 +296,7 @@ function App() {
             if (existing) existing.quantity += line.quantity;
             else merged.set(line.product.id, line);
           }
-          const nextCart = [...merged.values()];
+          const nextCart = normalizeCartLines([...merged.values()]);
           setCart(nextCart);
           saveCart(nextCart);
           clearGuestCart();
@@ -394,19 +397,22 @@ function App() {
   }
 
   function updateCart(next: CartLine[]) {
-    setCart(next);
-    saveCart(next);
+    const normalized = normalizeCartLines(next);
+    setCart(normalized);
+    saveCart(normalized);
   }
 
   function addToCart(product: Product, quantityToAdd = 1) {
     const found = cart.find((line) => line.product.id === product.id);
+    const maximum = Math.min(50, product.available_quantity);
+    if (maximum <= (found?.quantity ?? 0)) return;
     const next = found
       ? cart.map((line) =>
           line.product.id === product.id
-            ? { ...line, quantity: line.quantity + quantityToAdd }
+            ? { ...line, quantity: Math.min(maximum, line.quantity + quantityToAdd) }
             : line,
         )
-      : [...cart, { product, quantity: quantityToAdd }];
+      : [...cart, { product, quantity: Math.min(maximum, quantityToAdd) }];
     updateCart(next);
     const quantity = next.find((line) => line.product.id === product.id)?.quantity ?? 1;
     if (readStoredUser()) {
@@ -419,9 +425,20 @@ function App() {
   }
 
   function changeQuantity(productId: number, difference: number) {
+    const line = cart.find((item) => item.product.id === productId);
+    if (!line) return;
+    const maximum = Math.min(50, line.product.available_quantity);
+    if (difference > 0 && line.quantity >= maximum) return;
     const next = cart
       .map((line) =>
-        line.product.id === productId ? { ...line, quantity: line.quantity + difference } : line,
+        line.product.id === productId
+          ? {
+              ...line,
+              quantity: difference > 0
+                ? Math.min(maximum, line.quantity + difference)
+                : Math.max(0, line.quantity + difference),
+            }
+          : line,
       )
       .filter((line) => line.quantity > 0);
     updateCart(next);
@@ -436,6 +453,28 @@ function App() {
           setCartSyncMessage("Your basket is saved on this device, but account sync failed. Please try again before checkout.");
         });
       }
+    }
+  }
+
+  function removeCartLine(productId: number) {
+    updateCart(cart.filter((line) => line.product.id !== productId));
+    if (readStoredUser()) {
+      void removeCartItem(productId).catch(() => {
+        setCartSyncMessage("The item was removed on this device, but account basket sync failed. Refresh your basket before checkout.");
+      });
+    }
+  }
+
+  async function clearBasket() {
+    setCartActionBusy(true);
+    setCartSyncMessage("");
+    try {
+      if (readStoredUser()) await clearServerCart();
+      updateCart([]);
+    } catch {
+      setCartSyncMessage("We couldn't clear your account basket. Please try again.");
+    } finally {
+      setCartActionBusy(false);
     }
   }
 
@@ -1070,17 +1109,42 @@ function App() {
             ) : (
               <>
                 {cartSyncMessage && <p className="portal-error" role="alert">{cartSyncMessage}</p>}
+                <div className="basket-actions">
+                  <p>{count} {count === 1 ? "item" : "items"} · saved on this device</p>
+                  <button type="button" className="basket-clear-button" onClick={() => void clearBasket()} disabled={cartActionBusy}>
+                    {cartActionBusy ? "Clearing..." : "Clear basket"}
+                  </button>
+                </div>
                 <div className="cart-lines">
                   {cart.map(({ product, quantity }) => (
                     <div className="cart-line" key={product.id}>
-                      <img src={productImageFor(product)} alt="" />
-                      <div className="cart-line-copy"><strong>{product.name}</strong><small>{product.unit_label} · {money(product.price_paise)}</small><div className="quantity-control"><button aria-label={`Remove one ${product.name}`} onClick={() => changeQuantity(product.id, -1)}><Minus size={13} /></button><span>{quantity}</span><button aria-label={`Add one ${product.name}`} onClick={() => changeQuantity(product.id, 1)}><Plus size={13} /></button></div></div>
+                      <img
+                        src={productImageFor(product)}
+                        alt={productImageAltFor(product)}
+                        onError={(event) => { event.currentTarget.src = productPlaceholderFor(product.category.slug); }}
+                      />
+                      <div className="cart-line-copy">
+                        <strong>{product.name}</strong>
+                        <small>{product.unit_label} · {money(product.price_paise)} each</small>
+                        <div className="quantity-control">
+                          <button aria-label={`Remove one ${product.name}`} onClick={() => changeQuantity(product.id, -1)}><Minus size={13} /></button>
+                          <span>{quantity}</span>
+                          <button
+                            aria-label={`Add one ${product.name}`}
+                            onClick={() => changeQuantity(product.id, 1)}
+                            disabled={quantity >= Math.min(50, product.available_quantity)}
+                          ><Plus size={13} /></button>
+                        </div>
+                        <button className="basket-remove-button" type="button" onClick={() => removeCartLine(product.id)}>
+                          <Trash2 size={13} /> Remove
+                        </button>
+                      </div>
                       <strong className="line-total">{money(product.price_paise * quantity)}</strong>
                     </div>
                   ))}
                 </div>
                 <div className="cart-summary">
-                  <div><span>Subtotal</span><strong>{money(subtotal)}</strong></div>
+                  <div className="cart-subtotal"><span>Subtotal</span><strong>{money(subtotal)}</strong></div>
                   <DeliveryQuote
                     pincode={pincode}
                     subtotalPaise={subtotal}

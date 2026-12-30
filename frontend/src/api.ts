@@ -305,6 +305,10 @@ export async function removeCartItem(productId: number): Promise<void> {
   await api.delete(`/api/v1/cart/items/${productId}`);
 }
 
+export async function clearCart(): Promise<void> {
+  await api.delete("/api/v1/cart");
+}
+
 export async function fetchCart(): Promise<Array<{ product_id: number; slug: string; quantity: number }>> {
   const { data } = await api.get<{
     items: Array<{ product_id: number; slug: string; quantity: number }>;

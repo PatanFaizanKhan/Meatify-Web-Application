@@ -10,7 +10,7 @@ from urllib.request import Request as UrlRequest, urlopen
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import or_, select, update
+from sqlalchemy import delete, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload
 
@@ -210,6 +210,15 @@ def get_cart(
     db: Annotated[Session, Depends(get_db)],
 ) -> CartRead:
     return _cart_response(db, user.id)
+
+
+@router.delete("/cart", status_code=status.HTTP_204_NO_CONTENT)
+def clear_cart(
+    user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[Session, Depends(get_db)],
+) -> None:
+    db.execute(delete(CartItem).where(CartItem.user_id == user.id))
+    db.commit()
 
 
 @router.put("/cart/items/{product_id}", response_model=CartRead)

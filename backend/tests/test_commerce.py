@@ -35,11 +35,26 @@ def test_registration_login_and_protected_profile(client):
 
 def test_guest_cart_operations_require_authentication(client):
     assert client.get("/api/v1/cart").status_code == 401
+    assert client.delete("/api/v1/cart").status_code == 401
     assert client.put(
         "/api/v1/cart/items/1",
         json={"quantity": 1},
     ).status_code == 401
     assert client.delete("/api/v1/cart/items/1").status_code == 401
+
+
+def test_customer_can_clear_their_entire_cart(client):
+    token = register_customer(client)
+    headers = {"Authorization": f"Bearer {token}"}
+    client.put("/api/v1/cart/items/1", headers=headers, json={"quantity": 2})
+
+    response = client.delete("/api/v1/cart", headers=headers)
+
+    assert response.status_code == 204
+    assert client.get("/api/v1/cart", headers=headers).json() == {
+        "items": [],
+        "subtotal_paise": 0,
+    }
 
 
 def test_checkout_uses_server_prices_and_updates_inventory(client):

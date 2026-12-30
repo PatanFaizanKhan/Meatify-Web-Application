@@ -44,6 +44,16 @@ describe("browser cart", () => {
     expect(readCart()).toEqual(lines);
   });
 
+  it("deduplicates stored product lines and caps their combined quantity", () => {
+    saveCart([
+      ...lines,
+      { ...lines[0], quantity: 49 },
+    ]);
+
+    expect(readCart()).toHaveLength(1);
+    expect(readCart()[0].quantity).toBe(50);
+  });
+
   it("persists a guest basket without an access token", () => {
     sessionStorage.removeItem("meatify-access-token");
 

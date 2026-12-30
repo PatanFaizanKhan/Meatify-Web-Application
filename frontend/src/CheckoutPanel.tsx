@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { isAxiosError } from "axios";
 import DeliveryQuote from "./DeliveryQuote";
 import {
@@ -12,6 +12,7 @@ import type { Address, AddressWrite, AuthSession, CouponApplication, User } from
 import { cartSubtotalPaise, type CartLine } from "./cart";
 import { useDeliveryQuote } from "./useDeliveryQuote";
 import CustomerSignIn from "./CustomerSignIn";
+import { productImageAltFor, productImageFor, productPlaceholderFor } from "./productMedia";
 import { readStoredUser, saveSession as persistSession } from "./session";
 
 interface Props {
@@ -19,6 +20,13 @@ interface Props {
   onBack: () => void;
   onOrdered: () => void;
 }
+
+const money = (paise: number) =>
+  new Intl.NumberFormat("en-IN", {
+    style: "currency",
+    currency: "INR",
+    maximumFractionDigits: 0,
+  }).format(paise / 100);
 
 function errorMessage(error: unknown): string {
   if (isAxiosError<{ detail?: string }>(error) && error.response?.data.detail) {
@@ -52,6 +60,7 @@ export default function CheckoutPanel({ cart, onBack, onOrdered }: Props) {
   const [busy, setBusy] = useState(false);
   const [orderNumber, setOrderNumber] = useState("");
   const [checkoutIdempotencyKey, setCheckoutIdempotencyKey] = useState<string | null>(null);
+  const submitLock = useRef(false);
   const subtotal = cartSubtotalPaise(cart);
   const selectedAddress = addresses.find((item) => item.id === Number(selectedAddressId));
   const deliveryPincode = addingAddress
@@ -114,11 +123,12 @@ export default function CheckoutPanel({ cart, onBack, onOrdered }: Props) {
 
   async function submitOrder(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!user) return;
+    if (!user || submitLock.current) return;
     if (cart.length === 0) {
       setMessage("Your basket is empty. Add products before placing an order.");
       return;
     }
+    submitLock.current = true;
     setBusy(true);
     setMessage("");
     try {
@@ -150,6 +160,7 @@ export default function CheckoutPanel({ cart, onBack, onOrdered }: Props) {
     } catch (error) {
       setMessage(errorMessage(error));
     } finally {
+      submitLock.current = false;
       setBusy(false);
     }
   }
@@ -179,7 +190,35 @@ export default function CheckoutPanel({ cart, onBack, onOrdered }: Props) {
             <h3>Delivery details</h3>
             <p>Signed in as {user.email}</p>
           </div>
-          <DeliveryQuote pincode={deliveryPincode} subtotalPaise={subtotal} />
+          <section className="checkout-order-summary" aria-labelledby="checkout-summary-title">
+            <h4 id="checkout-summary-title">Order summary</h4>
+            <ul>
+              {cart.map(({ product, quantity }) => (
+                <li key={product.id}>
+                  <img
+                    src={productImageFor(product)}
+                    alt={productImageAltFor(product)}
+                    onError={(event) => {
+                      event.currentTarget.src = productPlaceholderFor(product.category.slug);
+                    }}
+                  />
+                  <span className="checkout-summary-item">
+                    <strong>{product.name}</strong>
+                    <small>{quantity} × {product.unit_label} · {money(product.price_paise)} each</small>
+                  </span>
+                  <strong>{money(product.price_paise * quantity)}</strong>
+                </li>
+              ))}
+            </ul>
+            <div className="checkout-summary-total">
+              <span>Subtotal</span><strong>{money(subtotal)}</strong>
+            </div>
+          </section>
+          <DeliveryQuote
+            pincode={deliveryPincode}
+            subtotalPaise={subtotal}
+            discountPaise={appliedCoupon?.discount_paise ?? 0}
+          />
           <section className="checkout-coupon" aria-label="Coupon code">
             {appliedCoupon ? (
               <div>
@@ -235,6 +274,14 @@ export default function CheckoutPanel({ cart, onBack, onOrdered }: Props) {
               </select>
             </label>
           )}
+          {!addingAddress && selectedAddress && (
+            <address className="checkout-selected-address">
+              <strong>{selectedAddress.recipient_name} · {selectedAddress.phone}</strong>
+              <span>{selectedAddress.line1}{selectedAddress.line2 ? `, ${selectedAddress.line2}` : ""}</span>
+              {selectedAddress.landmark && <span>Near {selectedAddress.landmark}</span>}
+              <span>{selectedAddress.pincode}</span>
+            </address>
+          )}
           {addingAddress && (
             <form onSubmit={submitOrder}>
               <label>Recipient name<input autoComplete="name" value={address.recipient_name} onChange={(event) => updateAddress("recipient_name", event.target.value)} minLength={2} required /></label>
@@ -244,7 +291,11 @@ export default function CheckoutPanel({ cart, onBack, onOrdered }: Props) {
               <label>Landmark (optional)<input value={address.landmark} onChange={(event) => updateAddress("landmark", event.target.value)} /></label>
               <label>PIN code<input inputMode="numeric" pattern="[0-9]{6}" maxLength={6} value={address.pincode} onChange={(event) => updateAddress("pincode", event.target.value.replace(/\D/g, ""))} required /></label>
               {message && <p className="checkout-error" role="alert">{message}</p>}
-              <p className="checkout-payment-note">Cash on delivery. Online payment is not available in this checkout yet.</p>
+              <section className="checkout-payment-method" aria-label="Available payment method">
+                <strong>Payment method</strong>
+                <label><input type="radio" name="payment-method" checked disabled /> Cash on delivery</label>
+                <small>Online payment is not available in this checkout.</small>
+              </section>
               <button className="primary-button checkout-button" disabled={busy || !addressesLoaded || cart.length === 0 || !canPlaceOrder}>
                 {busy ? "Placing order..." : "Save address and place order"}
               </button>
@@ -253,7 +304,11 @@ export default function CheckoutPanel({ cart, onBack, onOrdered }: Props) {
           {!addingAddress && (
             <form onSubmit={submitOrder}>
               {message && <p className="checkout-error" role="alert">{message}</p>}
-              <p className="checkout-payment-note">Cash on delivery. Online payment is not available in this checkout yet.</p>
+              <section className="checkout-payment-method" aria-label="Available payment method">
+                <strong>Payment method</strong>
+                <label><input type="radio" name="payment-method" checked disabled /> Cash on delivery</label>
+                <small>Online payment is not available in this checkout.</small>
+              </section>
               <button className="primary-button checkout-button" disabled={busy || !addressesLoaded || cart.length === 0 || !canPlaceOrder}>
                 {busy ? "Placing order..." : "Place cash-on-delivery order"}
               </button>

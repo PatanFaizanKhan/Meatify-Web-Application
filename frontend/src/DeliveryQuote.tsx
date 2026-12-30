@@ -11,10 +11,16 @@ const money = (paise: number) =>
 interface Props {
   pincode: string;
   subtotalPaise: number;
+  discountPaise?: number;
   onChoosePincode?: () => void;
 }
 
-export default function DeliveryQuote({ pincode, subtotalPaise, onChoosePincode }: Props) {
+export default function DeliveryQuote({
+  pincode,
+  subtotalPaise,
+  discountPaise = 0,
+  onChoosePincode,
+}: Props) {
   const quote = useDeliveryQuote(pincode, subtotalPaise);
 
   if (!/^[0-9]{6}$/.test(pincode)) {
@@ -74,9 +80,15 @@ export default function DeliveryQuote({ pincode, subtotalPaise, onChoosePincode 
       {quote.data.estimated_delivery_minutes && (
         <p>Estimated delivery: about {quote.data.estimated_delivery_minutes} minutes.</p>
       )}
+      {discountPaise > 0 && (
+        <div className="delivery-quote-row">
+          <span>Coupon discount</span>
+          <strong>−{money(discountPaise)}</strong>
+        </div>
+      )}
       <div className="delivery-quote-row delivery-quote-total">
         <span>Estimated total</span>
-        <strong>{money(subtotalPaise + deliveryFee)}</strong>
+        <strong>{money(Math.max(0, subtotalPaise + deliveryFee - discountPaise))}</strong>
       </div>
     </section>
   );

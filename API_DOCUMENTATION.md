@@ -51,6 +51,7 @@ Send authenticated requests with `Authorization: Bearer <access_token>`.
 
 - `GET /api/v1/cart` returns the authenticated customer's server-side cart.
 - `PUT /api/v1/cart/items/{product_id}` sets a cart-line quantity; `DELETE` on the same path removes it.
+- `DELETE /api/v1/cart` clears all cart lines for the authenticated customer and returns `204 No Content`.
 - `POST /api/v1/checkout` validates the customer-owned delivery address, active service area, minimum order, product availability and inventory. It calculates delivery charges and the final total from database values, snapshots delivery details on the order, then clears the cart. An optional `idempotency_key` (16–64 URL-safe characters) makes same-key retries for one customer return the existing order. The storefront currently offers cash on delivery.
 - `GET /api/v1/orders` and `GET /api/v1/orders/{order_id}` return the current customer's orders. `POST /api/v1/orders/{order_id}/cancel` cancels eligible unpaid orders.
 - `GET /api/v1/orders/{order_id}/timeline` returns status history for an order owned by the authenticated customer; other users receive 404.

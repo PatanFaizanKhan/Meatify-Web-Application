@@ -6,6 +6,7 @@ import App from "./App";
 import ProductDetailsPage from "./ProductDetailsPage";
 import {
   checkServiceability,
+  clearCart,
   fetchAddresses,
   fetchActiveOffers,
   fetchCategories,
@@ -13,7 +14,9 @@ import {
   fetchProducts,
   fetchSubcategories,
   loginCustomer,
+  removeCartItem,
   searchServiceAreas,
+  setCartItem,
 } from "./api";
 import { clearSession, saveSession } from "./session";
 import type { Category, Offer, Product, Serviceability } from "./types";
@@ -56,6 +59,7 @@ vi.mock("./api", () => ({
   fetchProductDetail: vi.fn(async () => ({ ...product, variations: [product] })),
   setCartItem: vi.fn(async () => undefined),
   removeCartItem: vi.fn(async () => undefined),
+  clearCart: vi.fn(async () => undefined),
   fetchSubcategories: vi.fn(async () => [{
     id: 1,
     category_id: chicken.id,
@@ -363,6 +367,7 @@ describe("customer storefront", () => {
       expect(JSON.parse(localStorage.getItem("meatify-cart-v1") || "[]")[0].quantity).toBe(3);
       expect(localStorage.getItem("meatify-guest-cart-v1")).toBeNull();
     });
+    expect(setCartItem).toHaveBeenCalledWith(product.id, 3);
     expect(fetchAddresses).toHaveBeenCalled();
     expect(fetchCart).toHaveBeenCalled();
     expect(loginCustomer).toHaveBeenCalledWith({
@@ -568,6 +573,27 @@ describe("customer storefront", () => {
     await waitFor(() => {
       expect(JSON.parse(localStorage.getItem("meatify-cart-v1") || "[]")[0].quantity).toBe(2);
     });
+  });
+
+  it("removes a basket line and clears the authenticated basket", async () => {
+    renderApp();
+    await screen.findByText("Chicken Curry Cut");
+    fireEvent.click(screen.getByRole("button", { name: "Add Chicken Curry Cut to basket" }));
+    expect(await screen.findByRole("dialog", { name: /My basket/ })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+    expect(await screen.findByText("Your basket is waiting.")).toBeInTheDocument();
+    expect(JSON.parse(localStorage.getItem("meatify-cart-v1") || "[]")).toEqual([]);
+    expect(removeCartItem).toHaveBeenCalledWith(product.id);
+
+    fireEvent.click(screen.getByRole("button", { name: "Close basket" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add Chicken Curry Cut to basket" }));
+    expect(await screen.findByRole("button", { name: "Clear basket" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Clear basket" }));
+
+    await waitFor(() => expect(clearCart).toHaveBeenCalledOnce());
+    expect(await screen.findByText("Your basket is waiting.")).toBeInTheDocument();
+    expect(JSON.parse(localStorage.getItem("meatify-cart-v1") || "[]")).toEqual([]);
   });
 
   it("adds the selected size as its own cart SKU", async () => {

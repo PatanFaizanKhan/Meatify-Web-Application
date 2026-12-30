@@ -96,9 +96,9 @@ const cart: CartLine[] = [{
   quantity: 2,
 }];
 
-function signInWithEmail() {
+function signIn() {
   mocks.loginCustomer.mockResolvedValue(session);
-  fireEvent.change(screen.getByLabelText("Email"), { target: { value: "cook@example.com" } });
+  fireEvent.change(screen.getByLabelText("Phone number"), { target: { value: "+919876543210" } });
   fireEvent.change(screen.getByLabelText("Password"), { target: { value: "Correct1!" } });
   fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
 }
@@ -129,8 +129,11 @@ describe("checkout panel", () => {
     localStorage.setItem("meatify-pincode", "560038");
 
     renderCheckoutPanel({ cart, onBack: vi.fn(), onOrdered });
-    signInWithEmail();
+    signIn();
 
+    expect(await screen.findByRole("heading", { name: "Order summary" })).toBeInTheDocument();
+    expect(screen.getByText("Chicken Curry Cut")).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Available payment method" })).toHaveTextContent("Cash on delivery");
     expect(await screen.findByLabelText("Recipient name")).toHaveValue("A Home Cook");
     expect(mocks.setCartItem).not.toHaveBeenCalled();
     fireEvent.change(screen.getByLabelText("Phone"), { target: { value: "+919876543210" } });
@@ -188,7 +191,7 @@ describe("checkout panel", () => {
     });
 
     renderCheckoutPanel({ cart, onBack: vi.fn(), onOrdered: vi.fn() });
-    signInWithEmail();
+    signIn();
 
     expect(await screen.findByText("₹25")).toBeInTheDocument();
     expect(screen.queryByText(/minimum order/i)).not.toBeInTheDocument();
@@ -230,6 +233,8 @@ describe("checkout panel", () => {
     fireEvent.click(screen.getByRole("button", { name: "Apply" }));
 
     expect(await screen.findByRole("status")).toHaveTextContent("SAVE10 applied — save ₹40.00");
+    expect(screen.getByText("Coupon discount")).toBeInTheDocument();
+    expect(screen.getByText("₹563")).toBeInTheDocument();
     expect(mocks.setCartItem).toHaveBeenCalledWith(1, 2);
     expect(mocks.applyCheckoutCoupon).toHaveBeenCalledWith("SAVE10");
     fireEvent.click(screen.getByRole("button", { name: "Place cash-on-delivery order" }));
@@ -314,14 +319,39 @@ describe("checkout panel", () => {
     });
 
     renderCheckoutPanel({ cart, onBack: vi.fn(), onOrdered: vi.fn() });
-    signInWithEmail();
+    signIn();
 
     expect(await screen.findByText(/not available to PIN code 560999/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Place cash-on-delivery order" })).toBeDisabled();
     expect(mocks.placeCashOrder).not.toHaveBeenCalled();
   });
 
-  it("creates an account with name, email and password without a login phone", async () => {
+  it("submits only one order when the place-order action is triggered twice", async () => {
+    sessionStorage.setItem("meatify-access-token", "test-token");
+    sessionStorage.setItem("meatify-user", JSON.stringify(session.user));
+    mocks.setCartItem.mockResolvedValue(undefined);
+    mocks.fetchAddresses.mockResolvedValue([address]);
+    mocks.checkServiceability.mockResolvedValue({
+      pincode: "560038",
+      serviceable: true,
+      delivery_fee_paise: 2500,
+      minimum_order_paise: 0,
+      free_delivery_threshold_paise: null,
+      estimated_delivery_minutes: 90,
+      area: "Indiranagar",
+    });
+    mocks.placeCashOrder.mockResolvedValue(order);
+
+    renderCheckoutPanel({ cart, onBack: vi.fn(), onOrdered: vi.fn() });
+    await screen.findByLabelText("Saved address");
+    const placeOrder = await screen.findByRole("button", { name: "Place cash-on-delivery order" });
+    fireEvent.click(placeOrder);
+    fireEvent.click(placeOrder);
+
+    await waitFor(() => expect(mocks.placeCashOrder).toHaveBeenCalledOnce());
+  });
+
+  it("creates an account with name, email, phone and confirmed password", async () => {
     mocks.registerCustomer.mockResolvedValue(session);
     mocks.setCartItem.mockResolvedValue(undefined);
     mocks.fetchAddresses.mockResolvedValue([]);
@@ -329,16 +359,18 @@ describe("checkout panel", () => {
     renderCheckoutPanel({ cart, onBack: vi.fn(), onOrdered: vi.fn() });
     fireEvent.click(screen.getByRole("button", { name: "New to MEATIFY? Create an account" }));
 
-    expect(screen.queryByLabelText("Mobile number")).not.toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Full name"), { target: { value: "A Home Cook" } });
     fireEvent.change(screen.getByLabelText("Email"), { target: { value: "cook@example.com" } });
-    fireEvent.change(screen.getByLabelText("Password"), { target: { value: "Correct1!" } });
+    fireEvent.change(screen.getByLabelText("Phone number"), { target: { value: "+919876543210" } });
+    fireEvent.change(screen.getByLabelText("Create password"), { target: { value: "Correct1!" } });
+    fireEvent.change(screen.getByLabelText("Confirm password"), { target: { value: "Correct1!" } });
     fireEvent.click(screen.getByRole("button", { name: "Create account" }));
 
     expect(await screen.findByLabelText("Recipient name")).toHaveValue("A Home Cook");
     expect(mocks.registerCustomer).toHaveBeenCalledWith({
       full_name: "A Home Cook",
       email: "cook@example.com",
+      phone: "+919876543210",
       password: "Correct1!",
     });
   });
@@ -356,12 +388,12 @@ describe("checkout panel", () => {
     fireEvent.click(screen.getByRole("button", { name: "Hide password" }));
     expect(passwordInput).toHaveAttribute("type", "password");
 
-    fireEvent.change(screen.getByLabelText("Email"), { target: { value: "cook@example.com" } });
+    fireEvent.change(screen.getByLabelText("Phone number"), { target: { value: "+919876543210" } });
     fireEvent.change(passwordInput, { target: { value: "weakpass" } });
     fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
 
     await waitFor(() => expect(mocks.loginCustomer).toHaveBeenCalledWith({
-      email: "cook@example.com",
+      phone: "+919876543210",
       password: "weakpass",
     }));
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
