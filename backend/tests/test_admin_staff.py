@@ -1,3 +1,8 @@
+import app.admin_setup as admin_setup
+from app.models import Order, Product, User
+from app.security import hash_password
+
+
 def test_admin_can_create_and_list_operations_and_delivery_accounts(client, admin_headers):
     staff = client.post(
         "/api/v1/admin/staff",
@@ -214,6 +219,79 @@ def test_admin_and_delivery_logins_are_phone_based_and_role_scoped(client, admin
         "phone": admin_phone,
         "password": "InitialSecurePass10!",
     }).status_code == 401
+
+
+def test_initial_admin_phone_provisioning_logs_in_and_opens_dashboard_without_email(
+    client,
+    db_session,
+    monkeypatch,
+):
+    phone = "9988776644"
+    password = "InitialAdminPassword10!"
+    admin = db_session.query(User).filter_by(role="admin").one()
+    admin.password_hash = hash_password(password)
+    db_session.commit()
+    original_admin_email = admin.email
+    original_password_hash = admin.password_hash
+
+    customer = User(
+        email="unchanged-customer@example.com",
+        password_hash=hash_password("CustomerPassword10!"),
+        full_name="Unchanged Customer",
+        phone="9876543210",
+        role="customer",
+    )
+    db_session.add(customer)
+    db_session.commit()
+    customer_snapshot = (
+        customer.id,
+        customer.email,
+        customer.phone,
+        customer.password_hash,
+        customer.role,
+    )
+    product_snapshot = [
+        (product.id, product.slug, product.name, product.price_paise)
+        for product in db_session.query(Product).order_by(Product.id)
+    ]
+    order_count = db_session.query(Order).count()
+
+    monkeypatch.setattr(admin_setup, "SessionLocal", client.app.state.test_session_factory)
+    monkeypatch.delenv("MEATIFY_INITIAL_ADMIN_EMAIL", raising=False)
+    monkeypatch.setenv("MEATIFY_INITIAL_ADMIN_PHONE", phone)
+    monkeypatch.setenv("MEATIFY_INITIAL_ADMIN_PASSWORD", password)
+
+    assert admin_setup.initialize_admin_account() == "phone_updated"
+    provisioned_login = client.post(
+        "/api/v1/auth/admin/login",
+        json={"phone": phone, "password": password},
+    )
+    assert provisioned_login.status_code == 200
+    assert provisioned_login.json()["user"]["role"] == "admin"
+    dashboard = client.get(
+        "/api/v1/admin/dashboard",
+        headers={"Authorization": f"Bearer {provisioned_login.json()['access_token']}"},
+    )
+    assert dashboard.status_code == 200
+
+    db_session.expire_all()
+    admin = db_session.query(User).filter_by(role="admin").one()
+    customer = db_session.query(User).filter_by(email="unchanged-customer@example.com").one()
+    assert admin.email == original_admin_email
+    assert admin.password_hash == original_password_hash
+    assert admin.phone == phone
+    assert (
+        customer.id,
+        customer.email,
+        customer.phone,
+        customer.password_hash,
+        customer.role,
+    ) == customer_snapshot
+    assert [
+        (product.id, product.slug, product.name, product.price_paise)
+        for product in db_session.query(Product).order_by(Product.id)
+    ] == product_snapshot
+    assert db_session.query(Order).count() == order_count
 
 
 def test_staff_phone_is_required_and_unique_for_portal_accounts(client, admin_headers):

@@ -230,7 +230,7 @@ def test_seed_bootstraps_staff_accounts_idempotently_without_resetting_password(
     testing_session = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
     Base.metadata.create_all(bind=engine)
     monkeypatch.setattr(seed_module, "SessionLocal", testing_session)
-    monkeypatch.setenv("MEATIFY_INITIAL_ADMIN_EMAIL", " InitialAdmin@example.com ")
+    monkeypatch.delenv("MEATIFY_INITIAL_ADMIN_EMAIL", raising=False)
     monkeypatch.setenv("MEATIFY_INITIAL_ADMIN_PASSWORD", "SecureTemporaryPass9!")
     monkeypatch.setenv("MEATIFY_INITIAL_ADMIN_PHONE", "9988776611")
     monkeypatch.setenv("MEATIFY_INITIAL_DELIVERY_EMAIL", "delivery@example.com")
@@ -240,11 +240,12 @@ def test_seed_bootstraps_staff_accounts_idempotently_without_resetting_password(
     try:
         seed_module.seed()
         with testing_session() as db:
-            admin = db.query(User).filter_by(email="initialadmin@example.com").one()
+            admin = db.query(User).filter_by(phone="9988776611").one()
             partner = db.query(User).filter_by(email="delivery@example.com").one()
             admin_hash = admin.password_hash
             admin_token_version = admin.token_version
             assert admin.role == "admin"
+            assert admin.email.endswith("@accounts.meatify.invalid")
             assert admin.phone == "9988776611"
             assert admin.must_change_password is True
             assert admin_hash != "SecureTemporaryPass9!"
@@ -254,13 +255,11 @@ def test_seed_bootstraps_staff_accounts_idempotently_without_resetting_password(
             assert partner.must_change_password is True
 
         monkeypatch.setenv("MEATIFY_INITIAL_ADMIN_PASSWORD", "AnotherTemporaryPass10!")
-        monkeypatch.setenv("MEATIFY_INITIAL_ADMIN_PHONE", "9988776633")
         seed_module.seed()
         with testing_session() as db:
-            admin = db.query(User).filter_by(email="initialadmin@example.com").one()
+            admin = db.query(User).filter_by(phone="9988776611").one()
             assert admin.password_hash == admin_hash
-            assert admin.phone == "9988776633"
-            assert admin.token_version == admin_token_version + 1
+            assert admin.token_version == admin_token_version
     finally:
         Base.metadata.drop_all(bind=engine)
         engine.dispose()

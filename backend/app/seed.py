@@ -233,6 +233,15 @@ def _bootstrap_initial_account(
     reset_existing_password: bool = False,
     password_override: str | None = None,
 ) -> Literal["unconfigured", "unchanged", "phone_updated", "reset", "created"]:
+    if role == "admin":
+        return _bootstrap_initial_admin_account(
+            db,
+            prefix,
+            default_name,
+            reset_existing_password=reset_existing_password,
+            password_override=password_override,
+        )
+
     email = os.getenv(f"{prefix}_EMAIL", "").strip().lower()
     phone = os.getenv(f"{prefix}_PHONE", "").strip()
     password = (
@@ -304,6 +313,94 @@ def _bootstrap_initial_account(
             password_hash=hash_password(password),
             full_name=full_name,
             role=role,
+            must_change_password=True,
+        )
+    )
+    return "created"
+
+
+def _bootstrap_initial_admin_account(
+    db: Session,
+    prefix: str,
+    default_name: str,
+    *,
+    reset_existing_password: bool = False,
+    password_override: str | None = None,
+) -> Literal["unconfigured", "unchanged", "phone_updated", "reset", "created"]:
+    phone = os.getenv(f"{prefix}_PHONE", "").strip()
+    password = (
+        password_override
+        if password_override is not None
+        else os.getenv(f"{prefix}_PASSWORD", "")
+    )
+    full_name = os.getenv(f"{prefix}_NAME", default_name).strip()
+    if not phone and not password and password_override is None:
+        return "unconfigured"
+    if not phone:
+        raise RuntimeError(f"{prefix}_PHONE must be configured for the initial Admin account")
+    if not re.fullmatch(r"\+?[0-9]{10,15}", phone):
+        raise RuntimeError(f"{prefix}_PHONE must contain 10 to 15 digits, optionally starting with +")
+    if password and len(password) < 12:
+        raise RuntimeError(f"{prefix}_PASSWORD must contain at least 12 characters")
+    if not 2 <= len(full_name) <= 120:
+        raise RuntimeError(f"{prefix}_NAME must contain between 2 and 120 characters")
+    if reset_existing_password and len(password) < 12:
+        raise RuntimeError(f"{prefix}_PASSWORD must contain at least 12 characters")
+
+    user = db.scalar(select(User).where(User.phone == phone))
+    if user is not None:
+        if user.role != "admin" or not user.is_active:
+            raise RuntimeError(
+                f"Configured initial Admin phone is already used by an inactive or different-role account"
+            )
+        if reset_existing_password:
+            user.password_hash = hash_password(password)
+            user.must_change_password = True
+            user.token_version += 1
+            return "reset"
+        return "unchanged"
+
+    existing_admins = list(db.scalars(select(User).where(User.role == "admin")).all())
+    if existing_admins:
+        if len(existing_admins) != 1:
+            raise RuntimeError(
+                "An Admin already exists with a different phone number; configure an existing "
+                "Admin's phone before provisioning another Admin."
+            )
+        existing_admin = existing_admins[0]
+        if not existing_admin.is_active:
+            raise RuntimeError(
+                "An inactive Admin already exists; refusing to create or modify another Admin."
+            )
+        if existing_admin.phone is not None:
+            raise RuntimeError(
+                "An Admin already exists with a different phone number; refusing to create another Admin."
+            )
+        existing_admin.phone = phone
+        existing_admin.token_version += 1
+        if reset_existing_password:
+            existing_admin.password_hash = hash_password(password)
+            existing_admin.must_change_password = True
+            return "reset"
+        return "phone_updated"
+
+    if len(password) < 12:
+        raise RuntimeError(f"{prefix}_PASSWORD must contain at least 12 characters")
+    phone_digits = re.sub(r"\D", "", phone)
+    internal_email = f"initial-admin-{phone_digits}@accounts.meatify.invalid"
+    email_owner = db.scalar(select(User.id).where(User.email == internal_email))
+    if email_owner is not None:
+        raise RuntimeError(
+            "The internal Admin account identifier is already in use; resolve the conflicting "
+            "account before provisioning."
+        )
+    db.add(
+        User(
+            email=internal_email,
+            phone=phone,
+            password_hash=hash_password(password),
+            full_name=full_name,
+            role="admin",
             must_change_password=True,
         )
     )
