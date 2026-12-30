@@ -334,6 +334,70 @@ describe("customer and staff portals", () => {
     expect(mocks.requestCustomerPasswordReset).toHaveBeenCalledWith(adminSession.user.email);
   });
 
+  it("submits only phone and password and displays the Admin login API error", async () => {
+    mocks.loginPortal.mockRejectedValue({
+      isAxiosError: true,
+      response: {
+        status: 401,
+        data: { detail: "Phone number or password is incorrect" },
+      },
+    });
+
+    renderPortal(<AdminDashboard />, "/admin/login");
+    fireEvent.change(screen.getByLabelText("Phone number"), { target: { value: "+919876543210" } });
+    fireEvent.change(screen.getByLabelText("Password"), { target: { value: "IncorrectPass9!" } });
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Phone number or password is incorrect",
+    );
+    expect(mocks.loginPortal).toHaveBeenCalledWith("admin", {
+      phone: "+919876543210",
+      password: "IncorrectPass9!",
+    });
+  });
+
+  it("displays validation messages from structured login API errors", async () => {
+    mocks.loginPortal.mockRejectedValue({
+      isAxiosError: true,
+      response: {
+        status: 422,
+        data: {
+          detail: [
+            { msg: "Phone number has an invalid format" },
+            { msg: "Password is required" },
+          ],
+        },
+      },
+    });
+
+    renderPortal(<AdminDashboard />, "/admin/login");
+    fireEvent.change(screen.getByLabelText("Phone number"), { target: { value: "9999999999" } });
+    fireEvent.change(screen.getByLabelText("Password"), { target: { value: "some-password" } });
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Phone number has an invalid format; Password is required",
+    );
+  });
+
+  it("distinguishes an unreachable API from an authentication response", async () => {
+    mocks.loginPortal.mockRejectedValue({
+      isAxiosError: true,
+      request: {},
+    });
+
+    renderPortal(<AdminDashboard />, "/admin/login");
+    fireEvent.change(screen.getByLabelText("Phone number"), { target: { value: "9999999999" } });
+    fireEvent.change(screen.getByLabelText("Password"), { target: { value: "SomePassword10!" } });
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Could not reach the Meatify API",
+    );
+    expect(screen.getByRole("alert")).toHaveTextContent("CORS configuration");
+  });
+
   it("rejects a Delivery account at the Admin login page", async () => {
     mocks.loginPortal.mockResolvedValue(deliverySession);
     renderPortal(<AdminDashboard />, "/admin/login");

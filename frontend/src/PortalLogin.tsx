@@ -11,6 +11,27 @@ interface Props {
   onAuthenticated: (user: User) => void;
 }
 
+function getRequestErrorMessage(error: unknown, fallback: string): string {
+  if (!isAxiosError(error)) return fallback;
+
+  const responseData: unknown = error.response?.data;
+  if (responseData && typeof responseData === "object" && "detail" in responseData) {
+    const detail: unknown = responseData.detail;
+    if (typeof detail === "string" && detail.trim()) return detail;
+    if (Array.isArray(detail)) {
+      const messages = detail.flatMap((item: unknown) =>
+        item && typeof item === "object" && "msg" in item && typeof item.msg === "string"
+          ? [item.msg]
+          : [],
+      );
+      if (messages.length) return messages.join("; ");
+    }
+  }
+
+  if (error.response) return `${fallback} (HTTP ${error.response.status}).`;
+  return fallback;
+}
+
 export default function PortalLogin({ title, expectedRole, onAuthenticated }: Props) {
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
@@ -43,11 +64,10 @@ export default function PortalLogin({ title, expectedRole, onAuthenticated }: Pr
       saveSession(session);
       onAuthenticated(session.user);
     } catch (error) {
-      setMessage(
-        isAxiosError<{ detail?: string }>(error) && error.response?.data.detail
-          ? error.response.data.detail
-          : "Sign-in failed. Check your connection and try again.",
-      );
+      setMessage(getRequestErrorMessage(
+        error,
+        "Sign-in failed. Could not reach the Meatify API; check your connection and CORS configuration.",
+      ));
     } finally {
       setBusy(false);
     }
@@ -70,11 +90,10 @@ export default function PortalLogin({ title, expectedRole, onAuthenticated }: Pr
       saveSession(session);
       onAuthenticated(session.user);
     } catch (error) {
-      setMessage(
-        isAxiosError<{ detail?: string }>(error) && error.response?.data.detail
-          ? error.response.data.detail
-          : "Password change failed. Check your connection and try again.",
-      );
+      setMessage(getRequestErrorMessage(
+        error,
+        "Password change failed. Check your connection and try again.",
+      ));
     } finally {
       setBusy(false);
     }
@@ -89,11 +108,10 @@ export default function PortalLogin({ title, expectedRole, onAuthenticated }: Pr
       const result = await requestCustomerPasswordReset(email);
       setResetMessage(result.message);
     } catch (error) {
-      setResetError(
-        isAxiosError<{ detail?: string }>(error) && error.response?.data.detail
-          ? error.response.data.detail
-          : "Password reset could not be requested. Check your connection and try again.",
-      );
+      setResetError(getRequestErrorMessage(
+        error,
+        "Password reset could not be requested. Check your connection and try again.",
+      ));
     } finally {
       setBusy(false);
     }

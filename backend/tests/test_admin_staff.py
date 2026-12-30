@@ -221,6 +221,31 @@ def test_admin_and_delivery_logins_are_phone_based_and_role_scoped(client, admin
     }).status_code == 401
 
 
+def test_admin_login_serializes_generated_internal_email(client, db_session):
+    phone = "9988776655"
+    password = "InternalAdminPassword10!"
+    internal_email = "initial-admin-9988776655@accounts.meatify.invalid"
+    db_session.add(
+        User(
+            email=internal_email,
+            password_hash=hash_password(password),
+            full_name="Initial Admin",
+            phone=phone,
+            role="admin",
+        )
+    )
+    db_session.commit()
+
+    response = client.post(
+        "/api/v1/auth/admin/login",
+        json={"phone": phone, "password": password},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["user"]["phone"] == phone
+    assert response.json()["user"]["email"] == internal_email
+
+
 def test_initial_admin_phone_provisioning_logs_in_and_opens_dashboard_without_email(
     client,
     db_session,

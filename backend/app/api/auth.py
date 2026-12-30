@@ -149,7 +149,7 @@ class ProfileUpdate(BaseModel):
 
 class UserRead(BaseModel):
     id: int
-    email: EmailStr
+    email: str
     full_name: str
     phone: str | None
     role: str
