@@ -52,6 +52,18 @@ Alternatively, to reset the matching Admin to a password already configured as a
 
 - The Blueprint uses Render free plans. Free services can sleep, and free database plans have availability/retention limits; review Render's current plan terms and upgrade for production orders and backups.
 - Product images committed under `frontend/public/` are served by the static site and bundled in the backend package for `/product-images/...` API URLs. Keep the two image directories in sync. API-uploaded images use `/tmp/meatify-media`, which is ephemeral on Render; configure a persistent disk or object storage before relying on admin uploads.
+- For durable admin uploads without a paid Render disk, configure a Cloudflare R2 bucket and set these backend environment variables in Render:
+
+  | Variable | Purpose |
+  |---|---|
+  | `MEDIA_STORAGE_BACKEND` | Set to `r2` to store uploaded media in Cloudflare R2. Defaults to `local`. |
+  | `R2_ACCOUNT_ID` | Cloudflare account ID used to build the S3-compatible API endpoint. |
+  | `R2_BUCKET_NAME` | R2 bucket name. The API stores images under `products/`, `categories/`, and `subcategories/`. |
+  | `R2_ACCESS_KEY_ID` | R2 API token access key ID with object read/write access to the bucket. |
+  | `R2_SECRET_ACCESS_KEY` | Matching R2 API token secret. Keep this secret in Render, never in the repository. |
+  | `R2_PUBLIC_BASE_URL` | HTTPS public bucket/custom-domain base URL used by storefront image URLs; do not use the S3 API endpoint. |
+
+  Enable public delivery for the bucket using an R2 custom domain or the R2 public development URL. Configure the R2 values in Render's environment settings, then set `MEDIA_STORAGE_BACKEND=r2` and redeploy. While the backend remains in `local` mode, uploads use local storage and are not durable across Render restarts. If `r2` is selected but its configuration is missing or R2 is unavailable, uploads return an explicit service-unavailable response instead of silently falling back to ephemeral storage.
 - The seed command is idempotent and runs after migrations at API startup. Review initial catalog prices, stock, and service areas before accepting real orders.
 - Complete PostgreSQL smoke tests, backup/restore verification, production monitoring, and payment-provider configuration before launch.
 

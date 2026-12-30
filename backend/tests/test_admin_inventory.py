@@ -1,3 +1,8 @@
+from types import SimpleNamespace
+
+import app.media_storage as media_storage
+
+
 def test_zero_inventory_adjustment_is_rejected(client, admin_headers):
     response = client.post(
         "/api/v1/admin/inventory/1/adjust",
@@ -186,3 +191,27 @@ def test_admin_accepts_valid_product_image_upload(client, admin_headers):
     assert response.status_code == 201
     assert response.json()["image_url"].startswith("/media/products/")
     assert response.json()["alt_text"] == "Raw chicken"
+
+
+def test_admin_image_upload_reports_missing_r2_configuration(client, admin_headers, monkeypatch):
+    settings = SimpleNamespace(
+        media_storage_backend="r2",
+        r2_account_id="account123",
+        r2_bucket_name="meatify-media",
+        r2_access_key_id="test-access",
+        r2_secret_access_key="",
+        r2_public_base_url="https://media.example.com",
+        media_dir="media",
+        public_media_url="/media",
+    )
+    monkeypatch.setattr(media_storage, "get_settings", lambda: settings)
+
+    response = client.post(
+        "/api/v1/admin/products/1/images/upload",
+        headers=admin_headers,
+        data={"alt_text": "Raw chicken"},
+        files={"file": ("chicken.jpg", b"\xff\xd8\xff\xdbtest-image", "image/jpeg")},
+    )
+
+    assert response.status_code == 503
+    assert "R2_SECRET_ACCESS_KEY" in response.json()["detail"]

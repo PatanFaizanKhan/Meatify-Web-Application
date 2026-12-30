@@ -1,4 +1,5 @@
 from functools import lru_cache
+from typing import Literal
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -22,6 +23,12 @@ class Settings(BaseSettings):
     public_storefront_url: str = PRODUCTION_STOREFRONT_ORIGIN
     media_dir: str = "./media"
     public_media_url: str = "/media"
+    media_storage_backend: Literal["local", "r2"] = "local"
+    r2_account_id: str = ""
+    r2_bucket_name: str = ""
+    r2_access_key_id: str = ""
+    r2_secret_access_key: str = ""
+    r2_public_base_url: str = ""
 
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8")
 

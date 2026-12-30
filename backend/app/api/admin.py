@@ -1,5 +1,4 @@
 from datetime import date, datetime, time, timedelta, timezone
-from pathlib import Path as FilePath
 from typing import Annotated, Literal
 import uuid
 from zoneinfo import ZoneInfo
@@ -33,7 +32,12 @@ from app.api.commerce import OrderRead
 from app.api.delivery import DeliveryRead
 from app.schemas import CategoryRead, ProductImageRead, ProductRead, SubcategoryRead
 from app.security import get_current_user, hash_password, require_roles
-from app.config import get_settings
+from app.media_storage import (
+    MediaStorageError,
+    delete_media_object,
+    delete_media_object_for_url,
+    store_media_object,
+)
 
 router = APIRouter(prefix="/admin", tags=["administration"])
 
@@ -223,7 +227,7 @@ class SalesReportDay(BaseModel):
     revenue_paise: int
 
 
-async def _store_admin_image(file: UploadFile, bucket: str) -> tuple[str, FilePath]:
+async def _store_admin_image(file: UploadFile, bucket: str) -> tuple[str, str]:
     content = await file.read(10 * 1024 * 1024 + 1)
     if len(content) > 10 * 1024 * 1024:
         raise HTTPException(status_code=413, detail="Image exceeds the 10 MB limit")
@@ -238,13 +242,17 @@ async def _store_admin_image(file: UploadFile, bucket: str) -> tuple[str, FilePa
     if extension is None:
         raise HTTPException(status_code=415, detail="Only JPEG, PNG and WebP images are supported")
 
-    settings = get_settings()
-    directory = FilePath(settings.media_dir).resolve() / bucket
-    directory.mkdir(parents=True, exist_ok=True)
-    destination = directory / f"{uuid.uuid4().hex}.{extension}"
-    destination.write_bytes(content)
-    url = f"{settings.public_media_url.rstrip('/')}/{bucket}/{destination.name}"
-    return url, destination
+    filename = f"{uuid.uuid4().hex}.{extension}"
+    content_type = {
+        "jpg": "image/jpeg",
+        "png": "image/png",
+        "webp": "image/webp",
+    }[extension]
+    try:
+        url = store_media_object(bucket, filename, content, content_type)
+    except MediaStorageError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    return url, filename
 
 
 @router.get("/dashboard")
@@ -437,14 +445,14 @@ async def upload_category_image(
     category = db.get(Category, category_id)
     if category is None:
         raise HTTPException(status_code=404, detail="Category not found")
-    image_url, destination = await _store_admin_image(file, "categories")
+    image_url, filename = await _store_admin_image(file, "categories")
     category.image_url = image_url
     category.image_alt = image_alt
     try:
         db.commit()
     except Exception:
         db.rollback()
-        destination.unlink(missing_ok=True)
+        delete_media_object("categories", filename)
         raise
     db.refresh(category)
     return category
@@ -515,14 +523,14 @@ async def upload_subcategory_image(
     subcategory = db.get(Subcategory, subcategory_id)
     if subcategory is None:
         raise HTTPException(status_code=404, detail="Subcategory not found")
-    image_url, destination = await _store_admin_image(file, "subcategories")
+    image_url, filename = await _store_admin_image(file, "subcategories")
     subcategory.image_url = image_url
     subcategory.image_alt = image_alt
     try:
         db.commit()
     except Exception:
         db.rollback()
-        destination.unlink(missing_ok=True)
+        delete_media_object("subcategories", filename)
         raise
     db.refresh(subcategory)
     return subcategory
@@ -728,14 +736,10 @@ def delete_product_image(
             .limit(1)
         )
         product.image_url = remaining.image_url if remaining is not None else ""
-    settings = get_settings()
-    media_prefix = f"{settings.public_media_url.rstrip('/')}/products/"
-    if image.image_url.startswith(media_prefix):
-        filename = image.image_url[len(media_prefix):]
-        if "/" not in filename and "\\" not in filename:
-            uploaded_file = (FilePath(settings.media_dir).resolve() / "products" / filename)
-            if uploaded_file.is_file():
-                uploaded_file.unlink()
+    try:
+        delete_media_object_for_url(image.image_url, "products")
+    except MediaStorageError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
     db.delete(image)
     db.commit()
 
@@ -754,29 +758,7 @@ async def upload_product_image(
     if product is None:
         raise HTTPException(status_code=404, detail="Product not found")
 
-    content = await file.read(10 * 1024 * 1024 + 1)
-    if len(content) > 10 * 1024 * 1024:
-        raise HTTPException(status_code=413, detail="Image exceeds the 10 MB limit")
-
-    image_type: str | None = None
-    if content.startswith(b"\xff\xd8\xff"):
-        image_type = "jpg"
-    elif content.startswith(b"\x89PNG\r\n\x1a\n"):
-        image_type = "png"
-    elif content.startswith(b"RIFF") and content[8:12] == b"WEBP":
-        image_type = "webp"
-    if image_type is None:
-        raise HTTPException(status_code=415, detail="Only JPEG, PNG and WebP images are supported")
-
-    settings = get_settings()
-    media_root = FilePath(settings.media_dir).resolve()
-    product_dir = media_root / "products"
-    product_dir.mkdir(parents=True, exist_ok=True)
-    filename = f"{uuid.uuid4().hex}.{image_type}"
-    destination = product_dir / filename
-    destination.write_bytes(content)
-
-    public_url = f"{settings.public_media_url.rstrip('/')}/products/{filename}"
+    public_url, filename = await _store_admin_image(file, "products")
     image = ProductImage(
         product_id=product_id,
         image_url=public_url,
@@ -786,7 +768,12 @@ async def upload_product_image(
     db.add(image)
     if set_primary:
         product.image_url = public_url
-    db.commit()
+    try:
+        db.commit()
+    except Exception:
+        db.rollback()
+        delete_media_object("products", filename)
+        raise
     db.refresh(image)
     return image
 
