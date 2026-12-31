@@ -1,4 +1,5 @@
 from datetime import date, datetime, time, timedelta, timezone
+import hashlib
 from typing import Annotated, Literal
 import uuid
 from zoneinfo import ZoneInfo
@@ -149,7 +150,7 @@ class CouponWrite(BaseModel):
 
 
 class StaffCreate(BaseModel):
-    email: EmailStr
+    email: EmailStr | None = None
     full_name: str = Field(min_length=2, max_length=120)
     password: str = Field(min_length=12, max_length=128)
     phone: str | None = Field(default=None, pattern=r"^\+?[0-9]{10,15}$")
@@ -164,6 +165,8 @@ class StaffCreate(BaseModel):
     def require_portal_phone(self) -> "StaffCreate":
         if self.role in {"admin", "delivery"} and not self.phone:
             raise ValueError("A unique phone number is required for Admin and Delivery accounts")
+        if self.role in {"admin", "staff"} and not self.email:
+            raise ValueError("An email address is required for Admin and operations staff accounts")
         return self
 
 
@@ -1158,7 +1161,11 @@ def create_staff(
     _: Annotated[User, Depends(require_roles("admin"))],
     db: Annotated[Session, Depends(get_db)],
 ) -> User:
-    email = str(payload.email).lower()
+    email = (
+        str(payload.email).lower()
+        if payload.email is not None
+        else f"delivery-{hashlib.sha256(payload.phone.encode()).hexdigest()}@accounts.meatify.invalid"
+    )
     if db.scalar(select(User.id).where(User.email == email)):
         raise HTTPException(status_code=409, detail="An account with this email already exists")
     if payload.phone is not None and db.scalar(select(User.id).where(User.phone == payload.phone)):

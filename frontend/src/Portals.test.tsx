@@ -495,7 +495,7 @@ describe("customer and staff portals", () => {
     mocks.changeCustomerPassword.mockResolvedValue(deliverySession);
     mocks.fetchDeliveryAssignments.mockResolvedValue([]);
 
-    renderPortal(<DeliveryPortal />);
+    renderPortal(<DeliveryPortal />, "/delivery/login");
     fireEvent.change(screen.getByLabelText("Phone number"), { target: { value: deliverySession.user.phone } });
     fireEvent.change(screen.getByLabelText("Password"), { target: { value: "temporary" } });
     fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
@@ -591,7 +591,7 @@ describe("customer and staff portals", () => {
     fireEvent.click(screen.getByRole("button", { name: "team" }));
     expect(await screen.findByRole("heading", { name: "Team access" })).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Full name"), { target: { value: "Delivery Partner" } });
-    fireEvent.change(screen.getByLabelText("Email"), { target: { value: "delivery@example.com" } });
+    expect(screen.queryByLabelText("Email")).not.toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Temporary password"), { target: { value: "SecureTemporaryPass9!" } });
     fireEvent.change(screen.getByLabelText("Phone number"), { target: { value: "9123456789" } });
     fireEvent.click(screen.getByRole("button", { name: "Create team account" }));
@@ -599,7 +599,6 @@ describe("customer and staff portals", () => {
     await waitFor(() => {
       expect(mocks.createAdminStaff).toHaveBeenCalledWith({
         full_name: "Delivery Partner",
-        email: "delivery@example.com",
         password: "SecureTemporaryPass9!",
         phone: "9123456789",
         role: "delivery",
@@ -666,12 +665,16 @@ describe("customer and staff portals", () => {
       order: { ...assignment.order, status: "out_for_delivery" },
     });
 
-    renderPortal(<DeliveryPortal />);
+    renderPortal(<DeliveryPortal />, "/delivery/login");
+    expect(screen.queryByRole("button", { name: "Forgot password?" })).not.toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Phone number"), { target: { value: deliverySession.user.phone } });
     fireEvent.change(screen.getByLabelText("Password"), { target: { value: "Correct1!" } });
+    fireEvent.click(screen.getByRole("button", { name: "Show password" }));
+    expect(screen.getByLabelText("Password")).toHaveAttribute("type", "text");
     fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
 
     expect(await screen.findByText("MFORDER7")).toBeInTheDocument();
+    expect(screen.getByText("Payment: cod · pending")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "+919876543210" })).toHaveAttribute("href", "tel:+919876543210");
     expect(screen.getByRole("link", { name: "Open delivery address in Maps" })).toHaveAttribute(
       "href",

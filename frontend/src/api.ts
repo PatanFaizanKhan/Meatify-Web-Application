@@ -566,7 +566,7 @@ export async function fetchAdminCustomers(): Promise<CustomerRecord[]> {
 }
 
 export interface AdminStaffWrite {
-  email: string;
+  email?: string;
   full_name: string;
   password: string;
   phone: string | null;

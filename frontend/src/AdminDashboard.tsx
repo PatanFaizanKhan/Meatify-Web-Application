@@ -120,7 +120,6 @@ const emptySubcategory: SubcategoryWrite = {
 };
 
 const emptyStaff: AdminStaffWrite = {
-  email: "",
   full_name: "",
   password: "",
   phone: null,
@@ -829,8 +828,8 @@ export default function AdminDashboard() {
                             required
                           >
                             <option value="">Select partner</option>
-                            {staff.data?.filter((member) => member.role === "delivery").map((partner) => (
-                              <option key={partner.id} value={partner.id}>{partner.full_name} · {partner.email}</option>
+                            {staff.data?.filter((member) => member.role === "delivery" && member.is_active !== false).map((partner) => (
+                              <option key={partner.id} value={partner.id}>{partner.full_name} · {partner.phone}</option>
                             ))}
                           </select>
                           <button className="outline-button" disabled={deliveryAssignment.isPending || !partnerIds[order.id]}>Assign</button>
@@ -1059,12 +1058,14 @@ export default function AdminDashboard() {
             setActionMessage("");
             staffChange.mutate({
               ...staffDraft,
-              email: staffDraft.email.trim().toLowerCase(),
               phone: staffDraft.phone?.trim() || null,
+              ...((staffDraft.email ?? "").trim()
+                ? { email: staffDraft.email?.trim().toLowerCase() }
+                : {}),
             });
           }}>
             <label>Full name<input value={staffDraft.full_name} onChange={(event) => setStaffDraft({ ...staffDraft, full_name: event.target.value })} minLength={2} maxLength={120} required /></label>
-            <label>Email<input type="email" autoComplete="email" value={staffDraft.email} onChange={(event) => setStaffDraft({ ...staffDraft, email: event.target.value })} required /></label>
+            {staffDraft.role !== "delivery" && <label>Email<input type="email" autoComplete="email" value={staffDraft.email ?? ""} onChange={(event) => setStaffDraft({ ...staffDraft, email: event.target.value })} required /></label>}
             <label>Temporary password<input type="password" autoComplete="new-password" value={staffDraft.password} onChange={(event) => setStaffDraft({ ...staffDraft, password: event.target.value })} minLength={12} maxLength={128} required /></label>
             <label>Phone number{staffDraft.role === "delivery" ? "" : " (optional)"}<input type="tel" value={staffDraft.phone ?? ""} onChange={(event) => setStaffDraft({ ...staffDraft, phone: event.target.value || null })} pattern="\+?[0-9]{10,15}" required={staffDraft.role === "delivery"} /></label>
             <label>Role<select value={staffDraft.role} onChange={(event) => {
@@ -1081,7 +1082,7 @@ export default function AdminDashboard() {
               <thead><tr><th>Name</th><th>Email</th><th>Phone</th><th>Role</th><th>Status / actions</th></tr></thead>
               <tbody>{staff.data?.map((member) => (
                 <tr key={member.id}>
-                  <td>{member.full_name}</td><td>{member.email}</td>
+                  <td>{member.full_name}</td><td>{member.role === "delivery" ? "Not required" : member.email}</td>
                   <td>
                     <div className="portal-row-actions">
                       <input

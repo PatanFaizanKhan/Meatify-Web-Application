@@ -14,7 +14,7 @@ No credentials belong in the repository. `DATABASE_URL` is sourced from the Rend
 
 ## Backend environment variables
 
-The initial Admin and Delivery accounts can be provisioned during backend startup after migrations. Admin sign-in uses only its phone number and password; Admin provisioning does not require an email setting. Because the existing users table requires an email value, a newly provisioned Admin receives a generated internal `@accounts.meatify.invalid` value that is not used for login or email recovery. Existing Admin emails and credentials are preserved. Provisioning matches an existing Admin by the configured phone; if there is exactly one active Admin with no phone, it assigns that phone without changing the password. It refuses to create a duplicate Admin when an existing account has a different phone. New Delivery accounts still require an email, a unique phone number, and a password of at least 12 characters. Passwords are hashed before storage; new bootstrap accounts must change their password at first sign-in.
+The initial Admin and Delivery accounts can be provisioned during backend startup after migrations. Both portals sign in using only phone number and password. Because the existing users table requires an email value, accounts provisioned without email receive a generated internal `@accounts.meatify.invalid` value that is not used for login or email recovery. Existing account emails and credentials are preserved. Initial Delivery provisioning requires a unique phone number and a password of at least 12 characters; an email is optional and is only useful for email-based recovery. Passwords are hashed before storage; new bootstrap accounts must change their password at first sign-in. Admins can also create Delivery accounts from **Admin → Team access**, without providing email.
 
 The existing `users.phone` column is nullable and protected by a database uniqueness constraint, so no schema migration is required. Existing customer and order records remain unchanged. Set different phone numbers for Admin and Delivery in Render; if the phone is already attached to another account, startup reports a configuration error rather than reassigning it.
 
@@ -23,9 +23,9 @@ The existing `users.phone` column is nullable and protected by a database unique
 | `MEATIFY_INITIAL_ADMIN_PHONE` | Yes, to create or identify the initial Admin | Unique Admin login identifier |
 | `MEATIFY_INITIAL_ADMIN_PASSWORD` | Yes, to create the initial Admin | Initial Admin password; at least 12 characters |
 | `MEATIFY_INITIAL_ADMIN_NAME` | No | Admin display name |
-| `MEATIFY_INITIAL_DELIVERY_EMAIL` | Yes, with Delivery phone and password | Delivery account email, retained for password recovery |
+| `MEATIFY_INITIAL_DELIVERY_EMAIL` | No | Optional Delivery recovery email; never used to sign in |
 | `MEATIFY_INITIAL_DELIVERY_PHONE` | Yes, to create the initial Delivery account | Unique Delivery login phone number |
-| `MEATIFY_INITIAL_DELIVERY_PASSWORD` | Yes, with Delivery email and phone | Initial Delivery password; at least 12 characters |
+| `MEATIFY_INITIAL_DELIVERY_PASSWORD` | Yes, with Delivery phone | Initial Delivery password; at least 12 characters |
 | `MEATIFY_INITIAL_DELIVERY_NAME` | No | Delivery display name |
 
 Password recovery requires:
@@ -39,7 +39,9 @@ Password recovery requires:
 | `SMTP_FROM_EMAIL` | Sender address; required to enable reset requests |
 | `PUBLIC_STOREFRONT_URL` | Base URL used in reset emails; defaults to the deployed storefront |
 
-Set secrets in Render's environment UI, not in GitHub files. After changing environment variables, save and redeploy/restart the backend. Admin and Delivery sign-in are at `/admin/login` and `/delivery/login`; only accounts with the `admin` role can access Admin APIs. Newly provisioned Admin accounts have no recovery email; reset an Admin password using the interactive setup command below. Existing account emails are retained and are not Admin login identifiers. The account bootstrap does not overwrite existing credentials.
+Set secrets in Render's environment UI, not in GitHub files. After changing environment variables, save and redeploy/restart the backend. Admin and Delivery sign-in are at `/admin/login` and `/delivery/login`; only accounts with the `admin` role can access Admin APIs. Existing account emails are retained and are not login identifiers for either staff portal. The account bootstrap does not overwrite existing credentials.
+
+To create a delivery account manually, sign in at `/admin`, open **Team access**, select **Delivery partner**, and enter the person's name, phone number, and a secure temporary password of at least 12 characters. Email is not requested. Share the temporary password privately; the delivery user must choose a new password at their first sign-in. Use the account's phone number and new password at `/delivery/login`. Admin can assign jobs and deactivate or reset the account from this same section.
 
 To create the configured initial Admin with a cryptographically generated temporary password, or reset that same active Admin, run this once from the authenticated, interactive `meatify-api` service shell:
 

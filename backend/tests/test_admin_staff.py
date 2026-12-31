@@ -1,6 +1,54 @@
 import app.admin_setup as admin_setup
 from app.models import Order, Product, User
-from app.security import hash_password
+from app.security import hash_password, verify_password
+
+
+def test_admin_creates_delivery_credentials_without_email_and_can_deactivate_account(
+    client,
+    admin_headers,
+    db_session,
+):
+    phone = "9988776699"
+    password = "DeliveryInitialPass10!"
+    created = client.post(
+        "/api/v1/admin/staff",
+        headers=admin_headers,
+        json={
+            "full_name": "Phone-only Delivery",
+            "password": password,
+            "phone": phone,
+            "role": "delivery",
+        },
+    )
+
+    assert created.status_code == 201
+    assert created.json()["role"] == "delivery"
+    assert created.json()["phone"] == phone
+    assert created.json()["must_change_password"] is True
+    assert "password" not in created.json()
+    assert created.json()["email"].endswith("@accounts.meatify.invalid")
+    account = db_session.query(User).filter_by(phone=phone).one()
+    assert account.password_hash != password
+    assert verify_password(password, account.password_hash)
+
+    login = client.post(
+        "/api/v1/auth/delivery/login",
+        json={"phone": phone, "password": password},
+    )
+    assert login.status_code == 200
+    token_headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
+
+    deactivated = client.patch(
+        f"/api/v1/admin/staff/{account.id}",
+        headers=admin_headers,
+        json={"is_active": False},
+    )
+    assert deactivated.status_code == 200
+    assert client.get("/api/v1/delivery/assignments", headers=token_headers).status_code == 401
+    assert client.post(
+        "/api/v1/auth/delivery/login",
+        json={"phone": phone, "password": password},
+    ).status_code == 401
 
 
 def test_admin_can_create_and_list_operations_and_delivery_accounts(client, admin_headers):

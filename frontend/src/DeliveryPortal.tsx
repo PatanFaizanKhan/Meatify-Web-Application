@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import { fetchDeliveryAssignments, updateDeliveryStatus } from "./api";
 import PortalLogin from "./PortalLogin";
 import { clearSession, readStoredUser } from "./session";
@@ -13,6 +14,8 @@ const money = (paise: number) =>
   }).format(paise / 100);
 
 export default function DeliveryPortal() {
+  const navigate = useNavigate();
+  const { pathname } = useLocation();
   const [user, setUser] = useState<User | null>(readStoredUser);
   const [view, setView] = useState<"active" | "history">("active");
   const [notes, setNotes] = useState<Record<number, string>>({});
@@ -20,6 +23,11 @@ export default function DeliveryPortal() {
   const [codConfirmed, setCodConfirmed] = useState<Record<number, boolean>>({});
   const queryClient = useQueryClient();
   const isDelivery = user?.role === "delivery";
+  useEffect(() => {
+    if (isDelivery && pathname === "/delivery/login") {
+      navigate("/delivery", { replace: true });
+    }
+  }, [isDelivery, navigate, pathname]);
   const assignments = useQuery({
     queryKey: ["delivery-assignments", user?.id],
     queryFn: fetchDeliveryAssignments,
@@ -43,6 +51,7 @@ export default function DeliveryPortal() {
         <PortalLogin
           title="Delivery partner portal"
           expectedRole="delivery"
+          allowEmailPasswordReset={false}
           onAuthenticated={setUser}
         />
       </main>
@@ -59,7 +68,7 @@ export default function DeliveryPortal() {
     <main className="portal-page">
       <header className="portal-heading">
         <div><span className="eyebrow">MEATIFY DELIVERY</span><h1>My delivery jobs</h1><p>{user.full_name}</p></div>
-        <button className="outline-button" onClick={() => { clearSession(); setUser(null); }}>Sign out</button>
+        <button className="outline-button" onClick={() => { clearSession(); setUser(null); navigate("/delivery/login", { replace: true }); }}>Sign out</button>
       </header>
       {updateStatus.isError && <p className="portal-error" role="alert">Status update failed. Refresh your assignments and try again.</p>}
       <nav className="portal-tabs" aria-label="Delivery job views">
@@ -79,6 +88,7 @@ export default function DeliveryPortal() {
             <article className="delivery-job" key={assignment.id}>
               <header><div><span className="eyebrow">{assignment.order.order_number}</span><h2>{assignment.status.replace(/_/g, " ")}</h2></div><strong>{money(assignment.order.total_paise)}</strong></header>
               <p><strong>{assignment.order.delivery_recipient_name}</strong> · <a href={`tel:${assignment.order.delivery_phone}`}>{assignment.order.delivery_phone}</a></p>
+              <p>Payment: {assignment.order.payment_method} · {assignment.order.payment_status}</p>
               <p>{assignment.order.delivery_line1}{assignment.order.delivery_line2 ? `, ${assignment.order.delivery_line2}` : ""}{assignment.order.delivery_landmark ? `, ${assignment.order.delivery_landmark}` : ""}, {assignment.order.pincode}</p>
               <a
                 className="delivery-map-link"

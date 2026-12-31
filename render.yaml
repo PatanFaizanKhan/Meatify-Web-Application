@@ -24,8 +24,6 @@ services:
         sync: false
       - key: MEATIFY_INITIAL_ADMIN_NAME
         value: Meatify Administrator
-      - key: MEATIFY_INITIAL_DELIVERY_EMAIL
-        sync: false
       - key: MEATIFY_INITIAL_DELIVERY_PHONE
         sync: false
       - key: MEATIFY_INITIAL_DELIVERY_PASSWORD

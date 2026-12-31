@@ -9,6 +9,7 @@ interface Props {
   title: string;
   expectedRole: "admin" | "delivery";
   onAuthenticated: (user: User) => void;
+  allowEmailPasswordReset?: boolean;
 }
 
 function getRequestErrorMessage(error: unknown, fallback: string): string {
@@ -32,7 +33,12 @@ function getRequestErrorMessage(error: unknown, fallback: string): string {
   return fallback;
 }
 
-export default function PortalLogin({ title, expectedRole, onAuthenticated }: Props) {
+export default function PortalLogin({
+  title,
+  expectedRole,
+  onAuthenticated,
+  allowEmailPasswordReset = true,
+}: Props) {
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -166,7 +172,7 @@ export default function PortalLogin({ title, expectedRole, onAuthenticated }: Pr
           </label>
           {message && <p className="portal-error" role="alert">{message}</p>}
           <button className="primary-button" disabled={busy}>{busy ? "Signing in..." : "Sign in"}</button>
-          <button type="button" className="portal-forgot" onClick={() => setForgotPassword(true)}>Forgot password?</button>
+          {allowEmailPasswordReset && <button type="button" className="portal-forgot" onClick={() => setForgotPassword(true)}>Forgot password?</button>}
         </form>
         )}
         </>

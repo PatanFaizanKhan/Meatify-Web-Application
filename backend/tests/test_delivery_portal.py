@@ -1,7 +1,58 @@
 from datetime import datetime, timezone
 
 from app.models import Address, Delivery, Order, User
-from app.security import create_access_token
+from app.security import create_access_token, hash_password
+
+
+def test_delivery_phone_login_authenticates_only_active_delivery_role(client, db_session, admin_headers):
+    delivery = User(
+        email="delivery-auth@example.com",
+        password_hash=hash_password("DeliverySecurePass10!"),
+        full_name="Delivery Partner",
+        phone="+919876543210",
+        role="delivery",
+    )
+    db_session.add(delivery)
+    db_session.commit()
+
+    assert client.post(
+        "/api/v1/auth/delivery/login",
+        json={"phone": "not-a-phone", "password": "DeliverySecurePass10!"},
+    ).status_code == 422
+    assert client.post(
+        "/api/v1/auth/delivery/login",
+        json={"phone": delivery.phone, "password": "IncorrectPassword10!"},
+    ).status_code == 401
+
+    login = client.post(
+        "/api/v1/auth/delivery/login",
+        json={"phone": delivery.phone, "password": "DeliverySecurePass10!"},
+    )
+    assert login.status_code == 200
+    assert login.json()["user"]["role"] == "delivery"
+    assert "password_hash" not in login.json()["user"]
+    delivery_headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
+
+    assert client.get("/api/v1/delivery/assignments", headers=delivery_headers).status_code == 200
+    assert client.get("/api/v1/admin/dashboard", headers=delivery_headers).status_code == 403
+    assert client.get("/api/v1/delivery/assignments", headers=admin_headers).status_code == 403
+
+    customer = client.post(
+        "/api/v1/auth/register",
+        json={
+            "email": "self-registered-delivery@example.com",
+            "phone": "9876543210",
+            "password": "CustomerSecurePass10!",
+            "full_name": "Self Registered",
+            "role": "delivery",
+        },
+    )
+    assert customer.status_code == 201
+    assert customer.json()["user"]["role"] == "customer"
+    assert client.post(
+        "/api/v1/auth/delivery/login",
+        json={"phone": "9876543210", "password": "CustomerSecurePass10!"},
+    ).status_code == 401
 
 
 def test_delivery_partner_can_accept_and_complete_only_assigned_jobs(client, db_session):

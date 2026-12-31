@@ -1,3 +1,4 @@
+import hashlib
 import logging
 import os
 import re
@@ -242,7 +243,8 @@ def _bootstrap_initial_account(
             password_override=password_override,
         )
 
-    email = os.getenv(f"{prefix}_EMAIL", "").strip().lower()
+    configured_email = os.getenv(f"{prefix}_EMAIL", "").strip().lower()
+    email = configured_email
     phone = os.getenv(f"{prefix}_PHONE", "").strip()
     password = (
         password_override
@@ -250,10 +252,12 @@ def _bootstrap_initial_account(
         else os.getenv(f"{prefix}_PASSWORD", "")
     )
     full_name = os.getenv(f"{prefix}_NAME", default_name).strip()
-    if not any((email, phone, password)):
+    if not any((configured_email, phone, password)):
         return "unconfigured"
     if not email:
-        raise RuntimeError(f"{prefix}_EMAIL must be configured with staff account settings")
+        if role != "delivery" or not phone:
+            raise RuntimeError(f"{prefix}_PHONE must be configured when {prefix}_EMAIL is not set")
+        email = f"delivery-{hashlib.sha256(phone.encode()).hexdigest()}@accounts.meatify.invalid"
     if "@" not in email or any(character.isspace() for character in email):
         raise RuntimeError(f"{prefix}_EMAIL must be a valid email address")
     if phone and not re.fullmatch(r"\+?[0-9]{10,15}", phone):
@@ -265,7 +269,13 @@ def _bootstrap_initial_account(
     if reset_existing_password and role != "admin":
         raise ValueError("Only the initial Admin password can be reset by this setup command")
 
-    user = db.scalar(select(User).where(User.email == email))
+    user = db.scalar(
+        select(User).where(
+            User.phone == phone
+            if role == "delivery" and not configured_email
+            else User.email == email
+        )
+    )
     if user is not None:
         if user.role != role or not user.is_active:
             raise RuntimeError(

@@ -233,7 +233,7 @@ def test_seed_bootstraps_staff_accounts_idempotently_without_resetting_password(
     monkeypatch.delenv("MEATIFY_INITIAL_ADMIN_EMAIL", raising=False)
     monkeypatch.setenv("MEATIFY_INITIAL_ADMIN_PASSWORD", "SecureTemporaryPass9!")
     monkeypatch.setenv("MEATIFY_INITIAL_ADMIN_PHONE", "9988776611")
-    monkeypatch.setenv("MEATIFY_INITIAL_DELIVERY_EMAIL", "delivery@example.com")
+    monkeypatch.delenv("MEATIFY_INITIAL_DELIVERY_EMAIL", raising=False)
     monkeypatch.setenv("MEATIFY_INITIAL_DELIVERY_PASSWORD", "SecureTemporaryPass8!")
     monkeypatch.setenv("MEATIFY_INITIAL_DELIVERY_PHONE", "9988776622")
 
@@ -241,7 +241,7 @@ def test_seed_bootstraps_staff_accounts_idempotently_without_resetting_password(
         seed_module.seed()
         with testing_session() as db:
             admin = db.query(User).filter_by(phone="9988776611").one()
-            partner = db.query(User).filter_by(email="delivery@example.com").one()
+            partner = db.query(User).filter_by(phone="9988776622").one()
             admin_hash = admin.password_hash
             admin_token_version = admin.token_version
             assert admin.role == "admin"
@@ -251,6 +251,7 @@ def test_seed_bootstraps_staff_accounts_idempotently_without_resetting_password(
             assert admin_hash != "SecureTemporaryPass9!"
             assert verify_password("SecureTemporaryPass9!", admin_hash)
             assert partner.role == "delivery"
+            assert partner.email.endswith("@accounts.meatify.invalid")
             assert partner.phone == "9988776622"
             assert partner.must_change_password is True
 
