@@ -206,7 +206,7 @@ def test_delivery_partner_can_accept_and_complete_only_assigned_jobs(client, db_
         delivery_recipient_name=customer.full_name,
         delivery_phone=address.phone,
         delivery_line1=address.line1,
-        status="ready_for_pickup",
+        status="confirmed",
         payment_method="cod",
         payment_status="pending",
         subtotal_paise=28900,
@@ -249,7 +249,63 @@ def test_delivery_partner_can_accept_and_complete_only_assigned_jobs(client, db_
     )
     assert accepted.status_code == 200
     assert accepted.json()["status"] == "accepted"
-    assert accepted.json()["order"]["status"] == "ready_for_pickup"
+    assert accepted.json()["order"]["status"] == "confirmed"
+
+    customer_headers = {"Authorization": f"Bearer {create_access_token(customer)}"}
+    assert client.patch(
+        f"/api/v1/delivery/assignments/{delivery_id}/status",
+        headers=partner_headers,
+        json={"status": "out_for_delivery"},
+    ).status_code == 409
+    assert client.patch(
+        f"/api/v1/admin/orders/{order.id}/status",
+        headers=partner_headers,
+        json={"status": "preparing"},
+    ).status_code == 403
+    admin_headers = {"Authorization": f"Bearer {client.app.state.admin_access_token}"}
+    preparing = client.patch(
+        f"/api/v1/admin/orders/{order.id}/status",
+        headers=admin_headers,
+        json={"status": "preparing"},
+    )
+    assert preparing.status_code == 200
+    assert preparing.json()["status"] == "preparing"
+    assert client.get("/api/v1/orders", headers=customer_headers).json()[0]["status"] == "preparing"
+    assert client.get("/api/v1/delivery/assignments", headers=partner_headers).json()[0]["order"]["status"] == "preparing"
+    assert client.patch(
+        f"/api/v1/delivery/assignments/{delivery_id}/status",
+        headers=partner_headers,
+        json={"status": "picked_up"},
+    ).status_code == 409
+
+    ready = client.patch(
+        f"/api/v1/admin/orders/{order.id}/status",
+        headers=admin_headers,
+        json={"status": "ready_for_pickup"},
+    )
+    assert ready.status_code == 200
+    assert ready.json()["status"] == "ready_for_pickup"
+    assert client.get("/api/v1/delivery/assignments", headers=partner_headers).json()[0]["order"]["status"] == "ready_for_pickup"
+    assert client.get("/api/v1/orders", headers=customer_headers).json()[0]["status"] == "ready_for_pickup"
+    assert client.patch(
+        f"/api/v1/admin/orders/{order.id}/status",
+        headers=admin_headers,
+        json={"status": "out_for_delivery"},
+    ).status_code == 409
+
+    picked_up = client.patch(
+        f"/api/v1/delivery/assignments/{delivery_id}/status",
+        headers=partner_headers,
+        json={"status": "picked_up"},
+    )
+    assert picked_up.status_code == 200
+    assert picked_up.json()["order"]["status"] == "picked_up"
+    assert client.get("/api/v1/orders", headers=customer_headers).json()[0]["status"] == "picked_up"
+    assert client.patch(
+        f"/api/v1/delivery/assignments/{delivery_id}/status",
+        headers=partner_headers,
+        json={"status": "delivered", "cod_collected": True},
+    ).status_code == 409
 
     out_for_delivery = client.patch(
         f"/api/v1/delivery/assignments/{delivery_id}/status",
@@ -257,10 +313,14 @@ def test_delivery_partner_can_accept_and_complete_only_assigned_jobs(client, db_
         json={"status": "out_for_delivery"},
     )
     assert out_for_delivery.status_code == 200
+    assert out_for_delivery.json()["order"]["status"] == "out_for_delivery"
+    assert client.get("/api/v1/orders", headers=customer_headers).json()[0]["status"] == "out_for_delivery"
     delivered = client.patch(
         f"/api/v1/delivery/assignments/{delivery_id}/status",
         headers=partner_headers,
         json={"status": "delivered", "cod_collected": True},
     )
     assert delivered.status_code == 200
+    assert delivered.json()["order"]["status"] == "delivered"
+    assert client.get("/api/v1/orders", headers=customer_headers).json()[0]["status"] == "delivered"
     assert delivered.json()["order"]["payment_status"] == "paid"

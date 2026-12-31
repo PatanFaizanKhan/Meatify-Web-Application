@@ -1094,12 +1094,16 @@ def change_order_status(
     order = db.get(Order, order_id)
     if order is None:
         raise HTTPException(status_code=404, detail="Order not found")
+    delivery = db.scalar(select(Delivery).where(Delivery.order_id == order.id))
     allowed = {
         "confirmed": {"preparing", "cancelled"},
         "preparing": {"ready_for_pickup", "cancelled"},
         "ready_for_pickup": {"out_for_delivery", "cancelled"},
         "out_for_delivery": {"delivered"},
     }
+    if delivery is not None and delivery.partner_user_id is not None:
+        allowed["ready_for_pickup"] = {"cancelled"}
+        allowed["out_for_delivery"] = set()
     if payload.status not in allowed.get(order.status, set()):
         raise HTTPException(status_code=409, detail=f"Cannot move order from {order.status} to {payload.status}")
     if payload.status == "preparing" and order.payment_method == "razorpay" and order.payment_status != "paid":
@@ -1151,10 +1155,9 @@ def change_order_status(
     if payload.status == "delivered":
         if order.payment_method == "razorpay":
             order.payment_status = "paid" if order.payment_status == "paid" else "pending"
-    delivery = db.scalar(select(Delivery).where(Delivery.order_id == order.id))
     if delivery:
-        if not (delivery.status == "accepted" and payload.status == "ready_for_pickup"):
-            delivery.status = payload.status
+        if payload.status == "cancelled":
+            delivery.status = "cancelled"
         if payload.status == "delivered":
             delivery.delivered_at = datetime.now(timezone.utc)
     db.commit()

@@ -73,19 +73,17 @@ def update_delivery_status(
         ("assigned", "accepted"),
         ("accepted", "picked_up"),
         ("picked_up", "out_for_delivery"),
-        ("assigned", "out_for_delivery"),
-        ("accepted", "out_for_delivery"),
         ("out_for_delivery", "delivered"),
         ("out_for_delivery", "failed"),
     }
     if (delivery.status, payload.status) not in transitions:
         raise HTTPException(status_code=409, detail="Invalid delivery status transition")
-    if payload.status in {"picked_up", "out_for_delivery"} and delivery.order.status not in {
-        "ready_for_pickup",
-        "preparing",
-        "out_for_delivery",
-    }:
+    if payload.status == "picked_up" and delivery.order.status != "ready_for_pickup":
         raise HTTPException(status_code=409, detail="Order is not ready for pickup")
+    if payload.status == "out_for_delivery" and delivery.order.status != "picked_up":
+        raise HTTPException(status_code=409, detail="Order must be picked up before going out for delivery")
+    if payload.status in {"delivered", "failed"} and delivery.order.status != "out_for_delivery":
+        raise HTTPException(status_code=409, detail="Order must be out for delivery before completion")
     if payload.status == "delivered" and delivery.order.payment_method == "razorpay" and delivery.order.payment_status != "paid":
         raise HTTPException(status_code=409, detail="Online payment must be captured before delivery completion")
     if payload.status == "failed" and not payload.failure_reason.strip():

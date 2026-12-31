@@ -713,6 +713,61 @@ describe("customer and staff portals", () => {
     await waitFor(() => expect(mocks.moderateProductReview).toHaveBeenCalledWith(13, "approved"));
   });
 
+  it("shows Admin preparation steps in order and refreshes the current order status", async () => {
+    saveSession(adminSession);
+    const confirmedOrder = { ...order, status: "confirmed", delivery_partner_id: 23 };
+    const preparingOrder = { ...confirmedOrder, status: "preparing" };
+    const readyOrder = { ...confirmedOrder, status: "ready_for_pickup" };
+    mocks.fetchAdminOrders
+      .mockResolvedValueOnce([confirmedOrder])
+      .mockResolvedValueOnce([preparingOrder])
+      .mockResolvedValue([readyOrder]);
+    mocks.fetchAdminStaff.mockResolvedValue([{
+      id: 23,
+      email: "delivery@example.com",
+      full_name: "Delivery Partner",
+      phone: "9988776655",
+      role: "delivery",
+      is_active: true,
+    }]);
+    mocks.setAdminOrderStatus.mockImplementation(async (id: number, status: string) => ({
+      ...confirmedOrder,
+      id,
+      status,
+    }));
+
+    renderPortal(<AdminDashboard />, "/admin");
+    fireEvent.click(await screen.findByRole("button", { name: "orders" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Mark preparing" }));
+    await waitFor(() => {
+      expect(mocks.setAdminOrderStatus).toHaveBeenCalledWith(order.id, "preparing");
+    });
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "Order status updated to preparing.",
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Ready for pickup" }));
+    await waitFor(() => {
+      expect(mocks.setAdminOrderStatus).toHaveBeenCalledWith(order.id, "ready_for_pickup");
+    });
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "Order status updated to ready for pickup.",
+    );
+  });
+
+  it("keeps pickup unavailable until an accepted order is ready for pickup", async () => {
+    saveSession(deliverySession);
+    mocks.fetchDeliveryAssignments.mockResolvedValue([{
+      ...assignment,
+      status: "accepted",
+      order: { ...assignment.order, status: "preparing" },
+    }]);
+
+    renderPortal(<DeliveryPortal />, "/delivery");
+
+    expect(await screen.findByText("Accepted — order preparation is in progress.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Mark picked up" })).toBeDisabled();
+  });
+
   it("lets a delivery partner progress only an assigned ready job", async () => {
     mocks.loginPortal.mockResolvedValue(deliverySession);
     mocks.fetchDeliveryAssignments

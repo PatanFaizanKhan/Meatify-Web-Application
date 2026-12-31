@@ -126,7 +126,12 @@ const emptyStaff: AdminStaffWrite = {
   role: "delivery",
 };
 
-function nextOrderStatuses(status: string, method: string, paymentStatus: string): string[] {
+function nextOrderStatuses(
+  status: string,
+  method: string,
+  paymentStatus: string,
+  hasDeliveryAssignment: boolean,
+): string[] {
   if (status === "confirmed") {
     return [
       ...(method !== "razorpay" || paymentStatus === "paid" ? ["preparing"] : []),
@@ -134,9 +139,19 @@ function nextOrderStatuses(status: string, method: string, paymentStatus: string
     ];
   }
   if (status === "preparing") return ["ready_for_pickup", ...(method === "cod" ? ["cancelled"] : [])];
-  if (status === "ready_for_pickup") return ["out_for_delivery", ...(method === "cod" ? ["cancelled"] : [])];
-  if (status === "out_for_delivery") return ["delivered"];
+  if (status === "ready_for_pickup") {
+    return [...(!hasDeliveryAssignment ? ["out_for_delivery"] : []), ...(method === "cod" ? ["cancelled"] : [])];
+  }
+  if (status === "out_for_delivery" && !hasDeliveryAssignment) return ["delivered"];
   return [];
+}
+
+function orderStatusActionLabel(status: string): string {
+  if (status === "preparing") return "Mark preparing";
+  if (status === "ready_for_pickup") return "Ready for pickup";
+  if (status === "out_for_delivery") return "Mark out for delivery";
+  if (status === "delivered") return "Mark delivered";
+  return status.replace(/_/g, " ");
 }
 
 export default function AdminDashboard() {
@@ -273,7 +288,10 @@ export default function AdminDashboard() {
   };
   const statusChange = useMutation({
     mutationFn: ({ id, status }: { id: number; status: string }) => setAdminOrderStatus(id, status),
-    onSuccess: refreshAdminData,
+    onSuccess: (_, variables) => {
+      setActionMessage(`Order status updated to ${variables.status.replace(/_/g, " ")}.`);
+      refreshAdminData();
+    },
   });
   const productChange = useMutation({
     mutationFn: ({ payload, productId }: { payload: ProductWrite; productId?: number }) =>
@@ -806,13 +824,18 @@ export default function AdminDashboard() {
                       <td>{order.delivery_recipient_name}<small>{order.delivery_line1}, {order.pincode}</small></td>
                       <td>{money(order.total_paise)}<small>{order.payment_method} · {order.payment_status}</small></td>
                       <td><span className="status-pill">{order.status.replace(/_/g, " ")}</span><div className="portal-row-actions">
-                        {nextOrderStatuses(order.status, order.payment_method, order.payment_status).map((next) => (
+                        {nextOrderStatuses(
+                          order.status,
+                          order.payment_method,
+                          order.payment_status,
+                          order.delivery_partner_id != null,
+                        ).map((next) => (
                           <button
                             key={next}
                             className="outline-button"
                             disabled={statusChange.isPending}
                             onClick={() => statusChange.mutate({ id: order.id, status: next })}
-                          >{next.replace(/_/g, " ")}</button>
+                          >{orderStatusActionLabel(next)}</button>
                         ))}
                       </div></td>
                       <td>

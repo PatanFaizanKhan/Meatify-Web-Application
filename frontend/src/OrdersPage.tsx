@@ -49,7 +49,7 @@ const statusLabels: Record<string, string> = {
   confirmed: "Order Confirmed",
   preparing: "Preparing",
   ready_for_pickup: "Ready for Dispatch",
-  picked_up: "Ready for Dispatch",
+  picked_up: "Picked Up",
   out_for_delivery: "Out for Delivery",
   delivered: "Delivered",
   cancelled: "Cancelled",

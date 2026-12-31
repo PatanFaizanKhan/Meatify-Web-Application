@@ -140,7 +140,11 @@ export default function DeliveryPortal() {
                   <span className="portal-status-note">Order is already out for delivery</span>
                 )}
                 {assignment.status === "accepted" && assignment.order.status !== "ready_for_pickup" && (
-                  <span className="portal-status-note">Accepted — waiting for order pickup readiness</span>
+                  <span className="portal-status-note">
+                    {assignment.order.status === "preparing"
+                      ? "Accepted — order preparation is in progress."
+                      : "Accepted — waiting for order pickup readiness."}
+                  </span>
                 )}
                 {assignment.status === "out_for_delivery" && (
                   <>
