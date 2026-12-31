@@ -540,7 +540,32 @@ describe("customer and staff portals", () => {
       pending_orders: 2,
       completed_orders: 3,
     });
-    mocks.fetchAdminOrders.mockResolvedValue([]);
+    const unassignedOrder = {
+      ...order,
+      delivery_partner_id: null,
+      delivery_partner_name: null,
+      delivery_partner_phone: null,
+      delivery_assignment_status: null,
+    };
+    const assignedOrder = {
+      ...unassignedOrder,
+      delivery_partner_id: 38,
+      delivery_partner_name: "Existing Delivery Partner",
+      delivery_partner_phone: "9988776656",
+      delivery_assignment_status: "assigned",
+    };
+    const reassignedOrder = {
+      ...unassignedOrder,
+      delivery_partner_id: 39,
+      delivery_partner_name: "Second Delivery Partner",
+      delivery_partner_phone: "9988776655",
+      delivery_assignment_status: "assigned",
+    };
+    mocks.fetchAdminOrders
+      .mockResolvedValueOnce([unassignedOrder])
+      .mockResolvedValueOnce([assignedOrder])
+      .mockResolvedValueOnce([reassignedOrder])
+      .mockResolvedValue([assignedOrder]);
     mocks.fetchAdminPincodes.mockResolvedValue([]);
     mocks.fetchAdminCoupons.mockResolvedValue([]);
     mocks.fetchAdminSalesReport.mockResolvedValue([{
@@ -560,12 +585,20 @@ describe("customer and staff portals", () => {
       id: 38,
       email: "existing-delivery@example.com",
       full_name: "Existing Delivery Partner",
-      phone: null,
+      phone: "9988776656",
       role: "delivery",
       is_active: true,
       must_change_password: false,
     };
-    mocks.fetchAdminStaff.mockResolvedValue([existingDeliveryStaff]);
+    mocks.fetchAdminStaff.mockResolvedValue([
+      existingDeliveryStaff,
+      {
+        ...existingDeliveryStaff,
+        id: 39,
+        full_name: "Second Delivery Partner",
+        phone: "9988776655",
+      },
+    ]);
     mocks.fetchAdminReviews.mockResolvedValue([{
       id: 13,
       product_id: 1,
@@ -604,12 +637,39 @@ describe("customer and staff portals", () => {
         role: "delivery",
       });
     });
-    mocks.updateAdminStaff.mockResolvedValue({ ...existingDeliveryStaff, phone: "9988776656" });
-    fireEvent.change(screen.getByLabelText("Phone number for Existing Delivery Partner"), {
-      target: { value: "9988776656" },
+    mocks.assignDelivery.mockResolvedValue(assignment);
+    fireEvent.click(screen.getByRole("button", { name: "orders" }));
+    const deliveryPartnerSelect = await screen.findByLabelText("Delivery partner for MFORDER7");
+    expect(screen.getByRole("option", {
+      name: "Existing Delivery Partner · 9988776656",
+    })).toBeInTheDocument();
+    fireEvent.change(deliveryPartnerSelect, { target: { value: "38" } });
+    fireEvent.click(screen.getByRole("button", { name: "Assign" }));
+    await waitFor(() => {
+      expect(mocks.assignDelivery).toHaveBeenCalledWith(order.id, 38);
     });
-    fireEvent.click(screen.getByRole("button", { name: "Save phone" }));
-    await waitFor(() => expect(mocks.updateAdminStaff).toHaveBeenCalledWith(38, { phone: "9988776656" }));
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "Delivery assigned to Existing Delivery Partner.",
+    );
+    expect(await screen.findByText("Assigned to Existing Delivery Partner · 9988776656")).toBeInTheDocument();
+    fireEvent.change(deliveryPartnerSelect, { target: { value: "39" } });
+    fireEvent.click(screen.getByRole("button", { name: "Reassign" }));
+    await waitFor(() => {
+      expect(mocks.assignDelivery).toHaveBeenNthCalledWith(2, order.id, 39);
+    });
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "Delivery assigned to Second Delivery Partner.",
+    );
+    expect(await screen.findByText("Assigned to Second Delivery Partner · 9988776655")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "team" }));
+    expect(await screen.findByRole("heading", { name: "Team access" })).toBeInTheDocument();
+    mocks.updateAdminStaff.mockResolvedValue({ ...existingDeliveryStaff, phone: "9988776657" });
+    fireEvent.change(screen.getByLabelText("Phone number for Existing Delivery Partner"), {
+      target: { value: "9988776657" },
+    });
+    fireEvent.click(screen.getAllByRole("button", { name: "Save phone" })[0]);
+    await waitFor(() => expect(mocks.updateAdminStaff).toHaveBeenCalledWith(38, { phone: "9988776657" }));
 
     mocks.saveAdminCoupon.mockResolvedValue({
       id: 5,

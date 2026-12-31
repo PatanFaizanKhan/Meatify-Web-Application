@@ -4,6 +4,119 @@ from app.models import Address, Delivery, Order, User
 from app.security import create_access_token, hash_password
 
 
+def test_admin_can_assign_reassign_and_verify_orders_in_the_selected_delivery_dashboard(
+    client,
+    admin_headers,
+    db_session,
+):
+    partners = []
+    for phone, name in (("9988776671", "First Delivery"), ("9988776672", "Second Delivery")):
+        created = client.post(
+            "/api/v1/admin/staff",
+            headers=admin_headers,
+            json={
+                "full_name": name,
+                "password": "DeliverySecurePass10!",
+                "phone": phone,
+                "role": "delivery",
+            },
+        )
+        assert created.status_code == 201
+        partners.append(created.json())
+
+    customer = User(
+        email="assignment-customer@example.com",
+        password_hash="unused",
+        full_name="Assignment Customer",
+        role="customer",
+    )
+    db_session.add(customer)
+    db_session.flush()
+    address = Address(
+        user_id=customer.id,
+        recipient_name=customer.full_name,
+        phone="+919876543210",
+        line1="12 Example Road",
+        pincode="560038",
+    )
+    db_session.add(address)
+    db_session.flush()
+    now = datetime.now(timezone.utc)
+    order = Order(
+        order_number="DELIVERY-ASSIGN-1",
+        user_id=customer.id,
+        address_id=address.id,
+        pincode="560038",
+        delivery_recipient_name=customer.full_name,
+        delivery_phone=address.phone,
+        delivery_line1=address.line1,
+        status="confirmed",
+        payment_method="cod",
+        payment_status="pending",
+        subtotal_paise=28900,
+        delivery_fee_paise=0,
+        total_paise=28900,
+        delivery_slot="Next available",
+        created_at=now,
+        updated_at=now,
+    )
+    db_session.add(order)
+    db_session.commit()
+    order_id = order.id
+
+    first_assignment = client.post(
+        f"/api/v1/admin/orders/{order_id}/assign-delivery",
+        headers=admin_headers,
+        json={"partner_user_id": partners[0]["id"]},
+    )
+    assert first_assignment.status_code == 200
+    assignments = client.get("/api/v1/admin/orders", headers=admin_headers)
+    listed_order = next(item for item in assignments.json() if item["id"] == order_id)
+    assert listed_order["delivery_partner_id"] == partners[0]["id"]
+    assert listed_order["delivery_partner_name"] == "First Delivery"
+    assert listed_order["delivery_partner_phone"] == "9988776671"
+
+    delivery_headers = []
+    for phone in ("9988776671", "9988776672"):
+        login = client.post(
+            "/api/v1/auth/delivery/login",
+            json={"phone": phone, "password": "DeliverySecurePass10!"},
+        )
+        changed = client.post(
+            "/api/v1/auth/password/change",
+            headers={"Authorization": f"Bearer {login.json()['access_token']}"},
+            json={
+                "current_password": "DeliverySecurePass10!",
+                "new_password": "ChangedDeliverySecurePass11!",
+            },
+        )
+        assert changed.status_code == 200
+        delivery_headers.append({"Authorization": f"Bearer {changed.json()['access_token']}"})
+    first_headers, second_headers = delivery_headers
+    assert [item["order"]["id"] for item in client.get(
+        "/api/v1/delivery/assignments",
+        headers=first_headers,
+    ).json()] == [order_id]
+    assert client.get("/api/v1/delivery/assignments", headers=second_headers).json() == []
+
+    reassigned = client.post(
+        f"/api/v1/admin/orders/{order_id}/assign-delivery",
+        headers=admin_headers,
+        json={"partner_user_id": partners[1]["id"]},
+    )
+    assert reassigned.status_code == 200
+    assert client.get("/api/v1/delivery/assignments", headers=first_headers).json() == []
+    assert [item["order"]["id"] for item in client.get(
+        "/api/v1/delivery/assignments",
+        headers=second_headers,
+    ).json()] == [order_id]
+    updated_order = next(
+        item for item in client.get("/api/v1/admin/orders", headers=admin_headers).json()
+        if item["id"] == order_id
+    )
+    assert updated_order["delivery_partner_name"] == "Second Delivery"
+
+
 def test_delivery_phone_login_authenticates_only_active_delivery_role(client, db_session, admin_headers):
     delivery = User(
         email="delivery-auth@example.com",

@@ -142,6 +142,10 @@ export interface Order {
   total_paise: number;
   delivery_slot: string;
   created_at: string;
+  delivery_partner_id?: number | null;
+  delivery_partner_name?: string | null;
+  delivery_partner_phone?: string | null;
+  delivery_assignment_status?: string | null;
   items: Array<{
     id: number;
     product_id: number;

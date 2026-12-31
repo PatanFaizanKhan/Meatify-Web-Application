@@ -198,6 +198,13 @@ class AssignDeliveryWrite(BaseModel):
     partner_user_id: int
 
 
+class AdminOrderRead(OrderRead):
+    delivery_partner_id: int | None = None
+    delivery_partner_name: str | None = None
+    delivery_partner_phone: str | None = None
+    delivery_assignment_status: str | None = None
+
+
 class AdminPincodeRead(BaseModel):
     pincode: str
     area: str
@@ -1038,18 +1045,43 @@ def update_customer(
     return customer
 
 
-@router.get("/orders", response_model=list[OrderRead])
+@router.get("/orders", response_model=list[AdminOrderRead])
 def admin_orders(
     _: Annotated[User, Depends(require_roles("admin"))],
     db: Annotated[Session, Depends(get_db)],
     status_filter: str | None = Query(default=None, alias="status", max_length=30),
     limit: int = Query(default=50, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
-) -> list[Order]:
+) -> list[AdminOrderRead]:
     statement = select(Order).options(joinedload(Order.items)).order_by(Order.created_at.desc())
     if status_filter:
         statement = statement.where(Order.status == status_filter)
-    return list(db.scalars(statement.offset(offset).limit(limit)).unique().all())
+    orders = list(db.scalars(statement.offset(offset).limit(limit)).unique().all())
+    if not orders:
+        return []
+    assignments = db.execute(
+        select(Delivery, User.full_name, User.phone)
+        .outerjoin(User, Delivery.partner_user_id == User.id)
+        .where(Delivery.order_id.in_([order.id for order in orders]))
+    ).all()
+    assignments_by_order = {
+        delivery.order_id: (delivery, partner_name, partner_phone)
+        for delivery, partner_name, partner_phone in assignments
+    }
+    results = []
+    for order in orders:
+        result = OrderRead.model_validate(order).model_dump()
+        assignment = assignments_by_order.get(order.id)
+        if assignment is not None:
+            delivery, partner_name, partner_phone = assignment
+            result.update(
+                delivery_partner_id=delivery.partner_user_id,
+                delivery_partner_name=partner_name,
+                delivery_partner_phone=partner_phone,
+                delivery_assignment_status=delivery.status,
+            )
+        results.append(AdminOrderRead(**result))
+    return results
 
 
 @router.patch("/orders/{order_id}/status", response_model=OrderRead)

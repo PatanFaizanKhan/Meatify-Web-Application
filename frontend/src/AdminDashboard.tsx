@@ -401,8 +401,9 @@ export default function AdminDashboard() {
   const deliveryAssignment = useMutation({
     mutationFn: ({ orderId, partnerId }: { orderId: number; partnerId: number }) =>
       assignDelivery(orderId, partnerId),
-    onSuccess: () => {
-      setActionMessage("Delivery partner assigned.");
+    onSuccess: (_, variables) => {
+      const partner = staff.data?.find((member) => member.id === variables.partnerId);
+      setActionMessage(partner ? `Delivery assigned to ${partner.full_name}.` : "Delivery assignment saved.");
       refreshAdminData();
     },
   });
@@ -489,9 +490,10 @@ export default function AdminDashboard() {
       {(dashboard.isError || orders.isError || areas.isError || (isAdmin && (coupons.isError || reviews.isError || salesReport.isError)) || inventory.isError || customers.isError || (isAdmin && staff.isError) || products.isError || categories.isError || subcategories.isError) && (
         <p className="portal-error" role="alert">Some operations data could not be loaded. Check access and try again.</p>
       )}
-      {statusChange.isError || saveArea.isError || removeArea.isError || couponChange.isError || couponRemove.isError || reviewModeration.isError || stockChange.isError || deliveryAssignment.isError || staffChange.isError || staffStatusChange.isError || staffPasswordReset.isError || customerStatusChange.isError || productChange.isError || productRemove.isError || imageChange.isError || imageUpload.isError || imageRemove.isError || categoryChange.isError || categoryImageUpload.isError || subcategoryChange.isError || subcategoryImageUpload.isError
+      {statusChange.isError || saveArea.isError || removeArea.isError || couponChange.isError || couponRemove.isError || reviewModeration.isError || stockChange.isError || staffChange.isError || staffStatusChange.isError || staffPasswordReset.isError || customerStatusChange.isError || productChange.isError || productRemove.isError || imageChange.isError || imageUpload.isError || imageRemove.isError || categoryChange.isError || categoryImageUpload.isError || subcategoryChange.isError || subcategoryImageUpload.isError
         ? <p className="portal-error" role="alert">That operation failed. Confirm permissions and values, then retry.</p>
         : null}
+      {deliveryAssignment.isError && <p className="portal-error" role="alert">Delivery assignment failed. Confirm the selected delivery account is active and try again.</p>}
 
       {tab === "overview" && (
         <section className="dashboard-stats" aria-label="Store overview">
@@ -813,28 +815,56 @@ export default function AdminDashboard() {
                           >{next.replace(/_/g, " ")}</button>
                         ))}
                       </div></td>
-                      <td>{isAdmin && order.status === "ready_for_pickup" && (
+                      <td>
+                        {order.delivery_partner_name && (
+                        <p className="delivery-assigned-partner">
+                          Assigned to {order.delivery_partner_name}
+                          {order.delivery_partner_phone ? ` · ${order.delivery_partner_phone}` : ""}
+                        </p>
+                        )}
+                        {isAdmin && !["cancelled", "delivered", "out_for_delivery"].includes(order.status) && (
+                        staff.isPending ? <small>Loading delivery personnel...</small> :
+                        staff.isError ? <small role="alert">Delivery personnel could not be loaded.</small> :
+                        !staff.data?.some((member) => member.role === "delivery" && member.is_active !== false) ? (
+                          <small>No active delivery personnel. Create an account in Team access.</small>
+                        ) : (
                         <form className="assign-form" onSubmit={(event) => {
                           event.preventDefault();
                           const partnerId = Number(partnerIds[order.id]);
                           if (Number.isInteger(partnerId) && partnerId > 0) {
+                            setActionMessage("");
                             deliveryAssignment.mutate({ orderId: order.id, partnerId });
                           }
                         }}>
                           <select
                             aria-label={`Delivery partner for ${order.order_number}`}
-                            value={partnerIds[order.id] || ""}
+                            value={partnerIds[order.id] ?? (
+                              staff.data?.some((member) =>
+                                member.id === order.delivery_partner_id
+                                && member.role === "delivery"
+                                && member.is_active !== false,
+                              )
+                                ? String(order.delivery_partner_id)
+                                : ""
+                            )}
                             onChange={(event) => setPartnerIds({ ...partnerIds, [order.id]: event.target.value })}
                             required
                           >
                             <option value="">Select partner</option>
                             {staff.data?.filter((member) => member.role === "delivery" && member.is_active !== false).map((partner) => (
-                              <option key={partner.id} value={partner.id}>{partner.full_name} · {partner.phone}</option>
+                              <option key={partner.id} value={partner.id}>{partner.full_name} · {partner.phone || "No phone"}</option>
                             ))}
                           </select>
-                          <button className="outline-button" disabled={deliveryAssignment.isPending || !partnerIds[order.id]}>Assign</button>
+                          <button
+                            className="outline-button"
+                            disabled={deliveryAssignment.isPending || !partnerIds[order.id] || (
+                              Number(partnerIds[order.id]) === order.delivery_partner_id
+                            )}
+                          >{order.delivery_partner_id ? "Reassign" : "Assign"}</button>
                         </form>
-                      )}</td>
+                          )
+                        )}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
